@@ -28,7 +28,6 @@ navbar:
   components:
     home: ~
     intro: ~
-    articles: ~
 
 reference:
 - title: Travel Time
