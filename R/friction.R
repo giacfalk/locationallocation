@@ -5,22 +5,23 @@
 #' `friction()` retrieves a
 #' [friction surface](https://en.wikipedia.org/wiki/Friction_of_distance) layer
 #' from the Malaria Atlas Project ([MAP](https://malariaatlas.org/)) database
-#' (Hay et al., 2006; Weiss et al., 2018, 2020) and produces it at the spatial
-#' resolution of the analysis, following the rules used to build the MAP
-#' surfaces.
+#' (Hay et al., 2006; Weiss et al., 2018, 2020), or uses a friction surface
+#' supplied by the user, and produces it at the spatial resolution of the
+#' analysis, following the rules used to build the MAP surfaces.
 #'
 #' Friction values are expressed in minutes required to travel one meter.
 #'
 #' An internet connection is required, unless the data are supplied via
-#' `file` and `roads`, or were cached by a previous call with `cache = TRUE`.
+#' `surface` and `roads`, or were cached by a previous call with
+#' `cache = TRUE`.
 #'
 #' @details
 #'
 #' ## Spatial resolution
 #'
 #' The MAP surfaces have a resolution of 30 arc-seconds (~1 km). When
-#' `res_output >= 1000`, the surface of the chosen `mode` is used at its
-#' native resolution.
+#' `res_output` is `NULL` or `res_output >= 1000`, the surface of the chosen
+#' `mode` is used at its native resolution.
 #'
 #' When `res_output < 1000`, the surface is produced on a grid of about
 #' `res_output` meters following the rule used to build the MAP surfaces:
@@ -39,6 +40,34 @@
 #' The road network is downloaded from OpenStreetMap
 #' ([OSM](https://www.openstreetmap.org/)) through the Overpass API, unless it
 #' is supplied via `roads`.
+#'
+#' ## Friction surfaces supplied by the user
+#'
+#' Any friction surface can be supplied via `surface`, as a raster file path
+#' or a [`SpatRaster`][terra::rast()] or [`RasterLayer`][raster::raster()]
+#' object, instead of downloading the MAP surfaces: for instance, a surface
+#' built from local data, or a MAP surface downloaded with
+#' `traveltime::get_friction_surface()` from the
+#' [`traveltime`](https://cran.r-project.org/package=traveltime) package
+#' (Ryan et al., 2025). The surface is:
+#'
+#' - Reprojected to longitude/latitude (WGS 84) if it is in a projected
+#'   coordinate reference system (CRS), with nearest-neighbor resampling. A
+#'   surface without a CRS is assumed to be in longitude/latitude.
+#' - Cropped to `bb_area`. An error is raised if it does not overlap
+#'   `bb_area`, and a warning if it covers less than 99% of it.
+#' - Checked for units: values must be positive minutes per meter (cells
+#'   that cannot be crossed are `NA`), and a warning is raised if the median
+#'   implied speed (\eqn{0.06 / friction}, in km/h) is below 0.5 or above
+#'   200 km/h.
+#'
+#' With `res_output = NULL` (or `res_output >= 1000`), the surface is used as
+#' is, at its native resolution, whatever the `mode`. With
+#' `res_output < 1000`, it is resampled to a grid of about `res_output`
+#' meters (nearest neighbor, or the minimum friction within each cell when the
+#' surface is finer than the grid). With `mode = "fastest"`, it then takes the
+#' place of the MAP walking-only surface: the cells crossed by a road get the
+#' speed of the fastest road crossing them, if faster.
 #'
 #' ## Example data
 #'
@@ -60,7 +89,7 @@
 #'    which is then cached.
 #'
 #' If none is available, the error message suggests downloading the global
-#' surface manually and supplying it via `file`.
+#' surface manually and supplying it via `surface`.
 #'
 #' The road network is obtained from the cache (with `cache = TRUE`) or from
 #' several public Overpass API servers in turn (each with a single attempt of
@@ -93,7 +122,8 @@
 #'   is no longer downscaled with a statistical model (see *Details*).
 #' @param res_output (optional) A positive
 #'   [integerish][checkmate::test_integerish()] number indicating the spatial
-#'   resolution of the friction raster (and of the analysis), in meters. See
+#'   resolution of the friction raster (and of the analysis), in meters, or
+#'   `NULL` to use the native resolution of the friction surface. See
 #'   *Details* (default: `100`).
 #' @template params-cache
 #' @template params-file
@@ -108,6 +138,7 @@
 #'   with the speed (km/h) of each OpenStreetMap road class (`highway` tag).
 #'   Road classes not in `road_speeds` are ignored (default:
 #'   [`default_road_speeds()`][default_road_speeds()]).
+#' @template params-surface
 #'
 #' @return An [invisible][base::invisible] [`list`][base::list] with the
 #'   following elements:
@@ -153,6 +184,11 @@
 #' OpenStreetMap Foundation. (n.d.). *OpenStreetMap* \[Computer software\].
 #' \url{https://www.openstreetmap.org}
 #'
+#' Ryan, G. E., Tierney, N., Golding, N., & Weiss, D. J. (2025). traveltime:
+#' An R package to calculate travel time across a landscape from user-specified
+#' locations. *Gates Open Research*, *9*, 50.
+#' \doi{10.12688/gatesopenres.16356.1}
+#'
 #' @examples
 #' # Offline example with a bundled copy of the walking surface for Naples
 #' friction_file <- system.file(
@@ -162,9 +198,17 @@
 #'
 #' friction_data <-
 #'   naples_shape |>
-#'   friction(res_output = 1000, file = friction_file)
+#'   friction(res_output = 1000, surface = friction_file)
 #'
 #' friction_data$friction_layer
+#'
+#' # Any friction surface (minutes per meter) can be supplied as a raster
+#' # object, e.g. a surface in a projected CRS, here at its native resolution
+#' surface <- terra::project(
+#'   terra::rast(friction_file), "EPSG:32633", method = "near"
+#' )
+#'
+#' naples_shape |> friction(res_output = NULL, surface = surface)
 #'
 #' \dontrun{
 #' # Download the surfaces (requires an internet connection)
@@ -180,14 +224,16 @@ friction <- function(
   cache = FALSE,
   file = NULL,
   roads = NULL,
-  road_speeds = default_road_speeds()
+  road_speeds = default_road_speeds(),
+  surface = NULL
 ) {
   assert_bb_area(bb_area)
   checkmate::assert_choice(mode, choices = c("walk", "fastest"))
-  checkmate::assert_count(res_output, positive = TRUE)
+  checkmate::assert_count(res_output, positive = TRUE, null.ok = TRUE)
   checkmate::assert_flag(cache)
   checkmate::assert_string(file, null.ok = TRUE)
   if (!is.null(file)) checkmate::assert_file_exists(file)
+  assert_surface(surface)
   assert_roads(roads, null_ok = TRUE)
   checkmate::assert_numeric(
     road_speeds,
@@ -199,13 +245,32 @@ friction <- function(
   )
   warn_dowscaling_model_type(dowscaling_model_type)
 
-  bb_area <- as_wgs84(bb_area)
+  if (!is.null(file) && !is.null(surface)) {
+    cli::cli_abort(
+      "Supply the friction surface via {.strong surface} or {.strong file}."
+    )
+  }
 
-  if (res_output >= 1000) {
-    friction_layer <- map_friction(mode, bb_area, cache, file)
+  name <- if (is.null(file)) "surface" else "file"
+  if (is.null(surface)) surface <- file
+
+  bb_area <- as_wgs84(bb_area)
+  native <- is.null(res_output) || res_output >= 1000
+
+  # Surface supplied by the user, or downloaded from MAP.
+  base_friction <- function(mode) {
+    if (is.null(surface)) {
+      map_friction(mode, bb_area, cache)
+    } else {
+      custom_friction(surface, bb_area, name)
+    }
+  }
+
+  if (isTRUE(native)) {
+    friction_layer <- base_friction(mode)
   } else if (mode == "walk") {
     friction_layer <-
-      map_friction("walk", bb_area, cache, file) |>
+      base_friction("walk") |>
       fine_friction(bb_area, res_output)
   } else {
     if (is.null(roads)) {
@@ -216,14 +281,20 @@ friction <- function(
     }
 
     if (inherits(roads, "error")) {
+      fallback <- if (is.null(surface)) {
+        paste0(
+          "Using the Malaria Atlas Project travel speed surface (~1 km) ",
+          "on the {res_output} m grid instead."
+        )
+      } else {
+        "Using the friction surface supplied by the user without roads."
+      }
+
       cli::cli_warn(
         c(
           "The OpenStreetMap road network could not be downloaded.",
           "x" = cli_escape(conditionMessage(roads)),
-          "i" = paste0(
-            "Using the Malaria Atlas Project travel speed surface (~1 km) ",
-            "on the {res_output} m grid instead."
-          ),
+          "i" = fallback,
           "i" = paste0(
             "Supply the road network via {.arg roads}, or try again later ",
             "(with {.code cache = TRUE}, a successful download is cached)."
@@ -232,11 +303,11 @@ friction <- function(
       )
 
       friction_layer <-
-        map_friction("fastest", bb_area, cache) |>
+        base_friction("fastest") |>
         fine_friction(bb_area, res_output)
     } else {
       friction_layer <-
-        map_friction("walk", bb_area, cache, file) |>
+        base_friction("walk") |>
         fine_friction(bb_area, res_output, roads, road_speeds)
     }
   }
@@ -306,11 +377,14 @@ default_road_speeds <- function() {
   )
 }
 
-# Friction surface on a grid of about `res_output` meters. The coarse surface
-# is resampled to the grid; with `roads`, cells crossed by a road get the speed
-# of the fastest road crossing them, unless it is slower than the surface.
+# Friction surface on a grid of about `res_output` meters. The surface is
+# resampled to the grid (nearest neighbor, or the minimum friction of the
+# cells within each grid cell when the surface is finer than the grid: the
+# fastest mode of transport takes precedence). With `roads`, cells crossed by
+# a road get the speed of the fastest road crossing them, unless it is slower
+# than the surface.
 fine_friction <- function(
-  coarse,
+  surface,
   bb_area,
   res_output,
   roads = NULL,
@@ -320,10 +394,11 @@ fine_friction <- function(
     "Resampling the friction surface to {res_output} meters"
   )
 
-  lat <- mean(c(raster::ymin(coarse), raster::ymax(coarse)))
+  surface <- as_spatraster(surface)
+  lat <- mean(c(terra::ymin(surface), terra::ymax(surface)))
 
   grid <- terra::rast(
-    terra::ext(terra::rast(coarse)),
+    terra::ext(surface),
     resolution = c(
       res_output / (111320 * cos(lat * pi / 180)),
       res_output / 110574
@@ -331,7 +406,16 @@ fine_friction <- function(
     crs = "EPSG:4326"
   )
 
-  values <- grid_values(coarse, grid)
+  if (all(terra::res(surface) * 1.5 <= terra::res(grid))) {
+    values <-
+      surface |>
+      terra::resample(grid, method = "min") |>
+      terra::values(mat = FALSE)
+
+    values[is.nan(values)] <- NA
+  } else {
+    values <- grid_values(surface, grid)
+  }
 
   if (!is.null(roads)) {
     road_speed <- rasterize_road_speeds(roads, grid, road_speeds)

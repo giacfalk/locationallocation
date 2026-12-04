@@ -77,10 +77,14 @@ lens, by @weiss2020global). However, irrespective of such previous work
 implementing the domains of data science and the solution to problem
 such as MCLA (see the review of @chen2021open), existing open-source
 implementations in R are limited to *traveltime* [@Ryan2025], which is
-suitable to calculate descriptive snapshots and maps, the *maxcovr*
-[@maxcovrbib] package (<https://github.com/njtierney/maxcovr>), which
-however is not implemented in a way to be integrated with R's geospatial
-data processing capabilities.\
+suitable to calculate descriptive snapshots and maps, *r5r*
+[@Pereira2021], which computes travel times on street and public
+transport networks, and the *maxcovr* [@maxcovrbib] package
+(<https://github.com/njtierney/maxcovr>), which however is not
+implemented in a way to be integrated with R's geospatial data
+processing capabilities. *locationallocation* is complementary to the
+first two: it accepts the friction surfaces of *traveltime*, and can use
+*r5r* as a routing engine.\
 
 The *locationallocation* R package allows spatially optimizing the
 allocation of facilities and infrastructure based on spatial
@@ -109,10 +113,13 @@ facilities in both continuous and discrete choice problems and based on
 spatial accessibility criteria weighted by one or more variables or a
 function of those. *locationallocation* relies heavily on the
 *malariaAtlas* package [@malariaAtlaspackage] to obtain the friction
-layers used to compute the travel time by different means of transport,
-as well as on the *gdistance* package [@gdistancepackage] to compute
-transition matrices and run cumulative cost algorithms to compute travel
-time maps.\
+layers used to compute the travel time by different means of transport
+(any other friction surface can be supplied instead), as well as on the
+*gdistance* package [@gdistancepackage] to compute transition matrices
+and run cumulative cost algorithms to compute travel time maps.
+Optionally, travel times can be computed on street networks with *r5r*
+[@Pereira2021], and the discrete problem can be solved exactly with the
+HiGHS solver [@Huangfu2018].\
 
 *locationallocation* is designed to be used in the domains of public
 infrastructure assessment and planning (public services provision, e.g.
@@ -237,6 +244,23 @@ facilities are added until the target is met and, in the continuous
 problem, then dropped as long as the refined solution still meets the
 target. The solutions are deterministic but, as with any heuristic, not
 guaranteed to be globally optimal.
+
+The discrete problem can also be solved with another objective:
+minimizing the (weighted) mean travel time from the demand points to
+the nearest facility, i.e., the $p$-median problem [@Hakimi1964], with
+the same greedy and vertex substitution heuristics. Moreover, the
+discrete problem can be solved to optimality as an integer linear
+program, with the HiGHS solver [@Huangfu2018]. On the example data of
+the package (see the use case below), with 300 candidate locations, the
+heuristic solutions attained between 99.7% and 100% of the largest
+possible improvement in coverage over the existing facilities (and were
+optimal in 9 of 11 cases), and were optimal in all cases for the mean
+travel time objective. In the continuous problem, the solutions
+attained between 97.7% and 100% of the improvement attained by the
+optimal solution over all the cells of the grid. The exact solutions
+took up to 160 seconds, and the heuristic ones at most 24 seconds. The
+package vignette `vignette("optimality")` reports this benchmark in
+detail.
 
 ## Software and data implementation {#software-and-data-implementation .unnumbered}
 
@@ -444,7 +468,7 @@ then can proceed and optimize allocation of new water fountains to
 cover maximum share of (unweighted) population. Location-allocation
 can be either solved discretely or continuously over space, and either
 with a facility constraint or with a policy goal for demand (population)
-coverage. For instance, if the goals is to optimise allocation of new
+coverage. For instance, if the goal is to optimise allocation of new
 water fountains to cover maximum share of heat-risk weighted
 population (exposure), we can use:
 
@@ -574,20 +598,23 @@ currently, the package does not support facility-level attributes that
 can affect the location allocation or local density or size of the
 facility to be allocated (e.g. supply constraints such as beds per
 hospital or users per facilities), as all facilities are equally
-defined. Moreover, the location-allocation problems are solved with greedy and
-vertex substitution heuristics, whose solutions are not guaranteed to
-coincide with the (possibly non-unique) globally optimal solution,
-although in our tests they matched exhaustive or dense-grid reference
-solutions. In the continuous problem, the locations evaluated at each
-iteration are proposed by a score of the uncovered demand that does not
-account for the road network. The identification of a provably optimal
-solution would require formulating the problem as a mixed-integer
-program and using dedicated solvers, which is computationally intensive
-for large study areas. Finally, the friction surfaces at a fine
-resolution do not model congestion, public transport, or barriers such
-as motorways and railways, and the default road speeds are free-flow
-speeds. Future software
-work might implement such features and expand the package capabilities.\
+defined. Moreover, the location-allocation problems are solved by
+default with greedy and vertex substitution heuristics, whose solutions
+are not guaranteed to coincide with the (possibly non-unique) globally
+optimal solution, although in our benchmark they attained at least
+97.7% of the largest possible improvement. In the continuous problem,
+the locations evaluated at each iteration are proposed by a score of
+the uncovered demand that does not account for the road network.
+Provably optimal solutions of the discrete problem can be obtained with
+integer linear programming, but this is computationally intensive for
+large problems, i.e., many candidate locations, demand points and
+facilities. Finally, the friction surfaces at a fine resolution do not
+model congestion, public transport, or barriers such as motorways and
+railways, and the default road speeds are free-flow speeds. At the city
+scale, routing on the street and public transport networks with *r5r*
+[@Pereira2021] accounts for barriers and timetables, but not for
+congestion. Future software work might implement such features and
+expand the package capabilities.\
 
 # Acknowledgements
 

@@ -14,6 +14,9 @@
 #' Both functions can either add facilities until a target coverage
 #' (`objectiveshare`) is reached, using as few facilities as possible, or
 #' allocate a fixed maximum number of facilities (`n_fac`).
+#' `allocation_discrete()` can also minimize the average travel time to the
+#' nearest facility instead (`objective = "travel_time"`), and solve the
+#' problem exactly (`solver = "exact"`).
 #'
 #' @details
 #'
@@ -25,6 +28,20 @@
 #' Travel times are computed with the accumulated cost algorithm
 #' ([`gdistance::accCost()`][gdistance::accCost()]) over the friction surface
 #' and aligned to the grid of `demand`.
+#'
+#' ## Travel times
+#'
+#' The friction surface is that of `traveltime`, if supplied. Otherwise, it is
+#' computed with [`friction()`][friction()], from the Malaria Atlas Project
+#' surface of `mode` or from a friction surface supplied via `surface`, at a
+#' resolution of `res_output` meters.
+#'
+#' Alternatively, travel times can be computed on the street network with the
+#' `r5r` package, with a routing `engine` defined by
+#' [`r5r_engine()`][r5r_engine()] (directly, or via a `traveltime` object
+#' computed with it). Friction surfaces suit analyses from the city to the
+#' national scale; the r5r engine suits city-scale analyses where the street
+#' network matters (see [`r5r_engine()`][r5r_engine()]).
 #'
 #' ## Continuous problem (`allocation()`)
 #'
@@ -63,10 +80,15 @@
 #' then dropped and the solution refined again, as long as the target is
 #' still met.
 #'
-#' Larger `shortlist` values evaluate more locations per iteration, which can
-#' yield better solutions at the cost of more travel time computations. Set
-#' `refine = FALSE` to skip the refinement phase for faster, greedy-only
-#' solutions.
+#' Larger `shortlist` values evaluate more locations per iteration, at the
+#' cost of more travel time computations. They do not necessarily yield better
+#' solutions, since the refinement phase already evaluates new locations near
+#' each facility. Set `refine = FALSE` to skip the refinement phase for
+#' faster, greedy-only solutions.
+#'
+#' To solve the continuous problem exactly, use the centroids of the cells of
+#' `demand` (or of a coarser grid) as `candidate` locations in
+#' `allocation_discrete(solver = "exact")`.
 #'
 #' ## Discrete problem (`allocation_discrete()`)
 #'
@@ -84,7 +106,43 @@
 #' If `objectiveshare` is `NULL`, up to `n_fac` candidates are selected to
 #' maximize coverage. Otherwise, candidates are added (and the selection
 #' refined) until `objectiveshare` is reached or `n_fac` candidates have been
-#' selected. The solution is deterministic and usually optimal or near-optimal.
+#' selected. The solution is deterministic and usually optimal or near-optimal
+#' (see `vignette("optimality", package = "locationallocation")`).
+#'
+#' ## Average travel time objective (`allocation_discrete()`)
+#'
+#' With `objective = "travel_time"`, `allocation_discrete()` selects `n_fac`
+#' candidates that minimize the (weighted) mean travel time of the demand to
+#' the nearest (existing or new) facility, rather than maximizing coverage
+#' within `objectiveminutes` (the *p*-median problem, Hakimi, 1964). This
+#' favors solutions that shorten long trips, whereas the coverage objective
+#' ignores trips longer than `objectiveminutes`. The selection is made with
+#' the greedy heuristic and refined by vertex substitution (Teitz & Bart,
+#' 1968), as for the coverage objective. `n_fac` must be finite and
+#' `objectiveshare` must be `NULL`; `objectiveminutes` is only used to report
+#' the coverage. Demand that cannot reach any facility or candidate location
+#' is left out of the mean travel time.
+#'
+#' The travel times from every candidate location to every demand cell are
+#' kept in memory (8 bytes per pair).
+#'
+#' ## Exact solution (`allocation_discrete()`)
+#'
+#' With `solver = "exact"`, the discrete problem is solved to optimality as
+#' an integer linear program with the HiGHS solver (Huangfu & Hall, 2018),
+#' through the [`highs`](https://cran.r-project.org/package=highs) package,
+#' which must be installed. This guarantees the optimal solution, instead of
+#' an optimal or near-optimal one, but can be very computationally intensive
+#' for large problems (many candidate locations and demand cells, especially
+#' with `objective = "travel_time"`). The solver can be stopped after a
+#' number of seconds with
+#' `options(locationallocation.time_limit = seconds)`, in which case the best
+#' solution found is returned, with a warning reporting its gap to the
+#' optimum.
+#'
+#' With `objectiveshare`, the exact solver finds the fewest candidates
+#' reaching the target coverage, then the selection of that size that
+#' maximizes coverage.
 #'
 #' ## Demand weights
 #'
@@ -110,11 +168,11 @@
 #'   `allocation()` (use `facilities = NULL` explicitly to allocate from
 #'   scratch); optional in `allocation_discrete()` (default: `NULL`).
 #' @param traveltime (optional) The output of the [`traveltime()`][traveltime()]
-#'   function, whose friction surface is reused to avoid downloading and
-#'   downscaling it again. The travel times from `facilities` are recomputed
-#'   on this surface. If `NULL`, the friction surface is computed with
-#'   [`friction()`][friction()] using `mode` and `res_output` (default:
-#'   `NULL`).
+#'   function, whose friction surface (or routing engine) is reused to avoid
+#'   downloading and downscaling it again. The travel times from `facilities`
+#'   are recomputed on this surface. If `NULL`, the friction surface is
+#'   computed with [`friction()`][friction()] using `mode`, `res_output` and
+#'   `surface`, unless an `engine` is supplied (default: `NULL`).
 #' @param weights (optional) A [`RasterLayer`][raster::raster()] or
 #'   [`SpatRaster`][terra::rast()] object with the weights for the demand
 #'   (e.g., a hazard layer). It is resampled to the grid of `demand` if needed
@@ -159,6 +217,19 @@
 #'   to compute the travel times from the candidate locations in
 #'   [parallel][parallel::parLapply()] (`allocation_discrete()` only; default:
 #'   `FALSE`).
+#' @param objective (optional) The objective of `allocation_discrete()`:
+#'   `"coverage"` to maximize the share of demand within `objectiveminutes`
+#'   (maximal covering location problem), or `"travel_time"` to minimize the
+#'   mean travel time to the nearest facility (*p*-median problem). See
+#'   *Details* (default: `"coverage"`).
+#' @param solver (optional) The solver used by `allocation_discrete()`:
+#'   `"heuristic"` (greedy heuristic with vertex substitution) or `"exact"`
+#'   (integer linear programming with HiGHS, which requires the `highs`
+#'   package). See *Details* (default: `"heuristic"`).
+#' @param engine (optional) A routing engine defined with
+#'   [`r5r_engine()`][r5r_engine()], used to compute travel times on the
+#'   street network instead of on a friction surface. Cannot be combined with
+#'   `traveltime` (default: `NULL`).
 #'
 #' @inheritParams friction
 #'
@@ -171,6 +242,11 @@
 #'   - `unmet_demand`: A [`numeric`][base::numeric()] value indicating the share
 #'   of (weighted) demand that remains unmet after allocating the new
 #'   facilities.
+#'   - `mean_travel_time`: A [`numeric`][base::numeric()] value indicating the
+#'   (weighted) mean travel time (in minutes) to the nearest facility of the
+#'   demand that can reach one, after allocating the new facilities.
+#'   - `objective`: The objective (`"coverage"` or `"travel_time"`;
+#'   `allocation_discrete()` only).
 #'   - `objective_minutes`: The value of the `objectiveminutes` parameter used.
 #'   - `objective_share`: The value of the `objectiveshare` parameter used.
 #'   - `facilities`: A [`sf`][sf::sf()] object with the newly allocated
@@ -190,6 +266,14 @@
 #' *Papers of the Regional Science Association*, *32*(1), 101–118.
 #' \doi{10.1007/BF01942293}
 #'
+#' Hakimi, S. L. (1964). Optimum locations of switching centers and the
+#' absolute centers and medians of a graph. *Operations Research*, *12*(3),
+#' 450–459. \doi{10.1287/opre.12.3.450}
+#'
+#' Huangfu, Q., & Hall, J. A. J. (2018). Parallelizing the dual revised
+#' simplex method. *Mathematical Programming Computation*, *10*(1), 119–142.
+#' \doi{10.1007/s12532-017-0130-5}
+#'
 #' Teitz, M. B., & Bart, P. (1968). Heuristic methods for estimating the
 #' generalized vertex median of a weighted graph. *Operations Research*,
 #' *16*(5), 955–961. \doi{10.1287/opre.16.5.955}
@@ -205,7 +289,7 @@
 #'   traveltime(
 #'     bb_area = naples_shape,
 #'     res_output = 1000,
-#'     file = friction_file
+#'     surface = friction_file
 #'   )
 #'
 #' # A coarser demand grid (~360 m) keeps the example fast
@@ -246,6 +330,35 @@
 #'   )
 #'
 #' allocation_data
+#'
+#' ## Discrete problem: minimize the mean travel time -----
+#'
+#' allocation_data <-
+#'   demand |>
+#'   allocation_discrete(
+#'     bb_area = naples_shape,
+#'     candidate = candidate,
+#'     facilities = naples_fountains,
+#'     traveltime = traveltime_data,
+#'     n_fac = 2,
+#'     objective = "travel_time"
+#'   )
+#'
+#' allocation_data$mean_travel_time
+#'
+#' \dontrun{
+#' # Exact solution (requires the highs package)
+#' allocation_data <-
+#'   demand |>
+#'   allocation_discrete(
+#'     bb_area = naples_shape,
+#'     candidate = candidate,
+#'     facilities = naples_fountains,
+#'     traveltime = traveltime_data,
+#'     n_fac = 2,
+#'     solver = "exact"
+#'   )
+#' }
 allocation <- function(
   demand,
   bb_area,
@@ -263,16 +376,20 @@ allocation <- function(
   exp_weights = 1,
   n_fac = Inf,
   shortlist = 10,
-  refine = TRUE
+  refine = TRUE,
+  surface = NULL,
+  engine = NULL
 ) {
-  demand <- as_raster_layer(demand)
+  demand <- as_raster_layer(demand, method = "sum")
   assert_bb_area(bb_area)
   assert_facilities(facilities, null_ok = TRUE)
   assert_traveltime(traveltime, null_ok = TRUE)
   checkmate::assert_choice(mode, choices = c("walk", "fastest"))
   warn_dowscaling_model_type(dowscaling_model_type)
-  checkmate::assert_count(res_output, positive = TRUE)
+  checkmate::assert_count(res_output, positive = TRUE, null.ok = TRUE)
   weights <- as_raster_layer(weights, null_ok = TRUE)
+  assert_surface(surface)
+  assert_engine(engine, null_ok = TRUE)
   checkmate::assert_number(objectiveminutes, lower = 0, finite = TRUE)
   checkmate::assert_number(objectiveshare, lower = 0, upper = 1, null.ok = TRUE)
   checkmate::assert_choice(heur, choices = c("kd", "max"))
@@ -302,9 +419,12 @@ allocation <- function(
     weights = weights,
     approach = approach,
     exp_demand = exp_demand,
-    exp_weights = exp_weights
+    exp_weights = exp_weights,
+    surface = surface,
+    engine = engine
   )
 
+  assert_engine_duration(setup, objectiveminutes)
   assert_unmet_objective(setup, objectiveminutes, objectiveshare)
 
   solution <- allocate_continuous(
@@ -326,6 +446,7 @@ allocation <- function(
     list(
       coverage = 1 - solution$unmet,
       unmet_demand = solution$unmet,
+      mean_travel_time = mean_travel_time(setup, solution$travel_time),
       objective_minutes = objectiveminutes,
       objective_share = objectiveshare,
       facilities = new_facilities,
@@ -358,9 +479,13 @@ allocation_discrete <- function(
   approach = "norm",
   exp_demand = 1,
   exp_weights = 1,
-  par = FALSE
+  par = FALSE,
+  objective = "coverage",
+  solver = "heuristic",
+  surface = NULL,
+  engine = NULL
 ) {
-  demand <- as_raster_layer(demand)
+  demand <- as_raster_layer(demand, method = "sum")
   assert_bb_area(bb_area)
   assert_facilities(candidate)
   assert_facilities(facilities, null_ok = TRUE)
@@ -368,14 +493,40 @@ allocation_discrete <- function(
   assert_traveltime(traveltime, null_ok = TRUE)
   checkmate::assert_choice(mode, choices = c("walk", "fastest"))
   warn_dowscaling_model_type(dowscaling_model_type)
-  checkmate::assert_count(res_output, positive = TRUE)
+  checkmate::assert_count(res_output, positive = TRUE, null.ok = TRUE)
   weights <- as_raster_layer(weights, null_ok = TRUE)
+  checkmate::assert_choice(objective, choices = c("coverage", "travel_time"))
+  checkmate::assert_choice(solver, choices = c("heuristic", "exact"))
+  assert_surface(surface)
+  assert_engine(engine, null_ok = TRUE)
   checkmate::assert_number(objectiveminutes, lower = 0, finite = TRUE)
   checkmate::assert_number(objectiveshare, lower = 0, upper = 1, null.ok = TRUE)
   checkmate::assert_choice(approach, choices = c("norm", "absweights"))
   checkmate::assert_number(exp_demand, lower = 0, finite = TRUE)
   checkmate::assert_number(exp_weights, lower = 0, finite = TRUE)
   checkmate::assert_flag(par)
+
+  if (objective == "travel_time") {
+    if (is.infinite(n_fac)) {
+      cli::cli_abort(
+        paste0(
+          "{.strong n_fac} must be specified when ",
+          "{.code objective = \"travel_time\"}."
+        )
+      )
+    }
+
+    if (!is.null(objectiveshare)) {
+      cli::cli_abort(
+        paste0(
+          "{.strong objectiveshare} must be {.code NULL} when ",
+          "{.code objective = \"travel_time\"}."
+        )
+      )
+    }
+  }
+
+  if (solver == "exact") check_highs()
 
   if (!missing(n_samples)) {
     cli::cli_warn(
@@ -401,9 +552,12 @@ allocation_discrete <- function(
     weights = weights,
     approach = approach,
     exp_demand = exp_demand,
-    exp_weights = exp_weights
+    exp_weights = exp_weights,
+    surface = surface,
+    engine = engine
   )
 
+  assert_engine_duration(setup, objectiveminutes)
   assert_unmet_objective(setup, objectiveminutes, objectiveshare)
 
   solution <- allocate_discrete(
@@ -412,13 +566,17 @@ allocation_discrete <- function(
     objectiveminutes = objectiveminutes,
     objectiveshare = objectiveshare,
     n_fac = n_fac,
-    par = par
+    par = par,
+    objective = objective,
+    solver = solver
   )
 
   out <-
     list(
       coverage = 1 - solution$unmet,
       unmet_demand = solution$unmet,
+      mean_travel_time = mean_travel_time(setup, solution$travel_time),
+      objective = objective,
       objective_minutes = objectiveminutes,
       objective_share = objectiveshare,
       facilities = candidate[solution$selected, ],

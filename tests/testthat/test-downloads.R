@@ -52,7 +52,7 @@ test_that("map_friction() explains how to proceed when all sources fail", {
   message <- conditionMessage(error)
 
   expect_match(message, "HTTP 503 {busy}", fixed = TRUE)
-  expect_match(message, "file", fixed = TRUE)
+  expect_match(message, "surface", fixed = TRUE)
   expect_match(message, "cache = TRUE", fixed = TRUE)
   expect_match(message, "osf.io", fixed = TRUE)
 

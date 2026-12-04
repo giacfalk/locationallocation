@@ -22,7 +22,9 @@ allocation(
   exp_weights = 1,
   n_fac = Inf,
   shortlist = 10,
-  refine = TRUE
+  refine = TRUE,
+  surface = NULL,
+  engine = NULL
 )
 
 allocation_discrete(
@@ -42,7 +44,11 @@ allocation_discrete(
   approach = "norm",
   exp_demand = 1,
   exp_weights = 1,
-  par = FALSE
+  par = FALSE,
+  objective = "coverage",
+  solver = "heuristic",
+  surface = NULL,
+  engine = NULL
 )
 }
 \arguments{
@@ -60,11 +66,11 @@ facilities, or \code{NULL} if there are no existing facilities. Required by
 scratch); optional in \code{allocation_discrete()} (default: \code{NULL}).}
 
 \item{traveltime}{(optional) The output of the \code{\link[=traveltime]{traveltime()}}
-function, whose friction surface is reused to avoid downloading and
-downscaling it again. The travel times from \code{facilities} are recomputed
-on this surface. If \code{NULL}, the friction surface is computed with
-\code{\link[=friction]{friction()}} using \code{mode} and \code{res_output} (default:
-\code{NULL}).}
+function, whose friction surface (or routing engine) is reused to avoid
+downloading and downscaling it again. The travel times from \code{facilities}
+are recomputed on this surface. If \code{NULL}, the friction surface is
+computed with \code{\link[=friction]{friction()}} using \code{mode}, \code{res_output} and
+\code{surface}, unless an \code{engine} is supplied (default: \code{NULL}).}
 
 \item{mode}{(optional) A \code{\link[base:character]{character}} string indicating
 the mode of transport. Options are \code{"fastest"} and \code{"walk"} (default:
@@ -84,7 +90,8 @@ is no longer downscaled with a statistical model (see \emph{Details}).}
 
 \item{res_output}{(optional) A positive
 \link[checkmate:checkIntegerish]{integerish} number indicating the spatial
-resolution of the friction raster (and of the analysis), in meters. See
+resolution of the friction raster (and of the analysis), in meters, or
+\code{NULL} to use the native resolution of the friction surface. See
 \emph{Details} (default: \code{100}).}
 
 \item{weights}{(optional) A \code{\link[raster:raster]{RasterLayer}} or
@@ -134,6 +141,21 @@ whether \code{allocation()} refines the greedy solution by vertex substitution
 (see \emph{Details}). Refinement usually reduces the number of facilities
 needed for a given coverage, but takes more time (default: \code{TRUE}).}
 
+\item{surface}{(optional) A friction surface (minutes per meter) used
+instead of downloading the Malaria Atlas Project surfaces: the path to a
+raster file, or a \code{\link[terra:rast]{SpatRaster}} or
+\code{\link[raster:raster]{RasterLayer}} object (e.g., the output of
+\code{traveltime::get_friction_surface()}). It is used as the walking-only
+surface, except when it is used at its native resolution (\code{res_output}
+is \code{NULL} or \verb{>= 1000}), where it is used as is whatever the \code{mode}. See
+the \emph{Friction surfaces supplied by the user} section of
+\code{\link[=friction]{friction()}} (default: \code{NULL}).}
+
+\item{engine}{(optional) A routing engine defined with
+\code{\link[=r5r_engine]{r5r_engine()}}, used to compute travel times on the
+street network instead of on a friction surface. Cannot be combined with
+\code{traveltime} (default: \code{NULL}).}
+
 \item{candidate}{A \code{\link[sf:st_as_sf]{sf}} object with the candidate
 locations (\code{POINT} geometries) for the new facilities
 (\code{allocation_discrete()} only).}
@@ -145,6 +167,17 @@ relies on random sampling (\code{allocation_discrete()} only).}
 to compute the travel times from the candidate locations in
 \link[parallel:clusterApply]{parallel} (\code{allocation_discrete()} only; default:
 \code{FALSE}).}
+
+\item{objective}{(optional) The objective of \code{allocation_discrete()}:
+\code{"coverage"} to maximize the share of demand within \code{objectiveminutes}
+(maximal covering location problem), or \code{"travel_time"} to minimize the
+mean travel time to the nearest facility (\emph{p}-median problem). See
+\emph{Details} (default: \code{"coverage"}).}
+
+\item{solver}{(optional) The solver used by \code{allocation_discrete()}:
+\code{"heuristic"} (greedy heuristic with vertex substitution) or \code{"exact"}
+(integer linear programming with HiGHS, which requires the \code{highs}
+package). See \emph{Details} (default: \code{"heuristic"}).}
 }
 \value{
 An \link[base:invisible]{invisible} \code{\link[base:list]{list}} of class
@@ -157,6 +190,11 @@ allocating the new facilities.
 \item \code{unmet_demand}: A \code{\link[base:numeric]{numeric}} value indicating the share
 of (weighted) demand that remains unmet after allocating the new
 facilities.
+\item \code{mean_travel_time}: A \code{\link[base:numeric]{numeric}} value indicating the
+(weighted) mean travel time (in minutes) to the nearest facility of the
+demand that can reach one, after allocating the new facilities.
+\item \code{objective}: The objective (\code{"coverage"} or \code{"travel_time"};
+\code{allocation_discrete()} only).
 \item \code{objective_minutes}: The value of the \code{objectiveminutes} parameter used.
 \item \code{objective_share}: The value of the \code{objectiveshare} parameter used.
 \item \code{facilities}: A \code{\link[sf:sf]{sf}} object with the newly allocated
@@ -181,6 +219,9 @@ are selected from a user-defined set of \code{candidate} locations.
 Both functions can either add facilities until a target coverage
 (\code{objectiveshare}) is reached, using as few facilities as possible, or
 allocate a fixed maximum number of facilities (\code{n_fac}).
+\code{allocation_discrete()} can also minimize the average travel time to the
+nearest facility instead (\code{objective = "travel_time"}), and solve the
+problem exactly (\code{solver = "exact"}).
 }
 \details{
 \subsection{Coverage}{
@@ -191,6 +232,21 @@ share of the total (weighted) demand within \code{bb_area} that is covered.
 Travel times are computed with the accumulated cost algorithm
 (\code{\link[gdistance:accCost]{gdistance::accCost()}}) over the friction surface
 and aligned to the grid of \code{demand}.
+}
+
+\subsection{Travel times}{
+
+The friction surface is that of \code{traveltime}, if supplied. Otherwise, it is
+computed with \code{\link[=friction]{friction()}}, from the Malaria Atlas Project
+surface of \code{mode} or from a friction surface supplied via \code{surface}, at a
+resolution of \code{res_output} meters.
+
+Alternatively, travel times can be computed on the street network with the
+\code{r5r} package, with a routing \code{engine} defined by
+\code{\link[=r5r_engine]{r5r_engine()}} (directly, or via a \code{traveltime} object
+computed with it). Friction surfaces suit analyses from the city to the
+national scale; the r5r engine suits city-scale analyses where the street
+network matters (see \code{\link[=r5r_engine]{r5r_engine()}}).
 }
 
 \subsection{Continuous problem (\code{allocation()})}{
@@ -233,10 +289,15 @@ halved whenever the facility is not moved (pattern search). With
 then dropped and the solution refined again, as long as the target is
 still met.
 
-Larger \code{shortlist} values evaluate more locations per iteration, which can
-yield better solutions at the cost of more travel time computations. Set
-\code{refine = FALSE} to skip the refinement phase for faster, greedy-only
-solutions.
+Larger \code{shortlist} values evaluate more locations per iteration, at the
+cost of more travel time computations. They do not necessarily yield better
+solutions, since the refinement phase already evaluates new locations near
+each facility. Set \code{refine = FALSE} to skip the refinement phase for
+faster, greedy-only solutions.
+
+To solve the continuous problem exactly, use the centroids of the cells of
+\code{demand} (or of a coarser grid) as \code{candidate} locations in
+\code{allocation_discrete(solver = "exact")}.
 }
 
 \subsection{Discrete problem (\code{allocation_discrete()})}{
@@ -256,7 +317,45 @@ Teitz & Bart, 1968).
 If \code{objectiveshare} is \code{NULL}, up to \code{n_fac} candidates are selected to
 maximize coverage. Otherwise, candidates are added (and the selection
 refined) until \code{objectiveshare} is reached or \code{n_fac} candidates have been
-selected. The solution is deterministic and usually optimal or near-optimal.
+selected. The solution is deterministic and usually optimal or near-optimal
+(see \code{vignette("optimality", package = "locationallocation")}).
+}
+
+\subsection{Average travel time objective (\code{allocation_discrete()})}{
+
+With \code{objective = "travel_time"}, \code{allocation_discrete()} selects \code{n_fac}
+candidates that minimize the (weighted) mean travel time of the demand to
+the nearest (existing or new) facility, rather than maximizing coverage
+within \code{objectiveminutes} (the \emph{p}-median problem, Hakimi, 1964). This
+favors solutions that shorten long trips, whereas the coverage objective
+ignores trips longer than \code{objectiveminutes}. The selection is made with
+the greedy heuristic and refined by vertex substitution (Teitz & Bart,
+1968), as for the coverage objective. \code{n_fac} must be finite and
+\code{objectiveshare} must be \code{NULL}; \code{objectiveminutes} is only used to report
+the coverage. Demand that cannot reach any facility or candidate location
+is left out of the mean travel time.
+
+The travel times from every candidate location to every demand cell are
+kept in memory (8 bytes per pair).
+}
+
+\subsection{Exact solution (\code{allocation_discrete()})}{
+
+With \code{solver = "exact"}, the discrete problem is solved to optimality as
+an integer linear program with the HiGHS solver (Huangfu & Hall, 2018),
+through the \href{https://cran.r-project.org/package=highs}{\code{highs}} package,
+which must be installed. This guarantees the optimal solution, instead of
+an optimal or near-optimal one, but can be very computationally intensive
+for large problems (many candidate locations and demand cells, especially
+with \code{objective = "travel_time"}). The solver can be stopped after a
+number of seconds with
+\code{options(locationallocation.time_limit = seconds)}, in which case the best
+solution found is returned, with a warning reporting its gap to the
+optimum.
+
+With \code{objectiveshare}, the exact solver finds the fewest candidates
+reaching the target coverage, then the selection of that size that
+maximizes coverage.
 }
 
 \subsection{Demand weights}{
@@ -289,7 +388,7 @@ traveltime_data <-
   traveltime(
     bb_area = naples_shape,
     res_output = 1000,
-    file = friction_file
+    surface = friction_file
   )
 
 # A coarser demand grid (~360 m) keeps the example fast
@@ -330,11 +429,48 @@ allocation_data <-
   )
 
 allocation_data
+
+## Discrete problem: minimize the mean travel time -----
+
+allocation_data <-
+  demand |>
+  allocation_discrete(
+    bb_area = naples_shape,
+    candidate = candidate,
+    facilities = naples_fountains,
+    traveltime = traveltime_data,
+    n_fac = 2,
+    objective = "travel_time"
+  )
+
+allocation_data$mean_travel_time
+
+\dontrun{
+# Exact solution (requires the highs package)
+allocation_data <-
+  demand |>
+  allocation_discrete(
+    bb_area = naples_shape,
+    candidate = candidate,
+    facilities = naples_fountains,
+    traveltime = traveltime_data,
+    n_fac = 2,
+    solver = "exact"
+  )
+}
 }
 \references{
 Church, R., & ReVelle, C. (1974). The maximal covering location problem.
 \emph{Papers of the Regional Science Association}, \emph{32}(1), 101–118.
 \doi{10.1007/BF01942293}
+
+Hakimi, S. L. (1964). Optimum locations of switching centers and the
+absolute centers and medians of a graph. \emph{Operations Research}, \emph{12}(3),
+450–459. \doi{10.1287/opre.12.3.450}
+
+Huangfu, Q., & Hall, J. A. J. (2018). Parallelizing the dual revised
+simplex method. \emph{Mathematical Programming Computation}, \emph{10}(1), 119–142.
+\doi{10.1007/s12532-017-0130-5}
 
 Teitz, M. B., & Bart, P. (1968). Heuristic methods for estimating the
 generalized vertex median of a weighted graph. \emph{Operations Research},

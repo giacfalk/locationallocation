@@ -123,8 +123,17 @@ assert_allocation <- function(x) {
 }
 
 # Coerce a `RasterLayer` or single-layer `SpatRaster` to a `RasterLayer` in
-# geographic coordinates (the CRS of the friction surfaces).
-as_raster_layer <- function(x, name = deparse(substitute(x)), null_ok = FALSE) {
+# geographic coordinates (the CRS of the friction surfaces). `method` is the
+# resampling method suggested to reproject `x` (e.g., `"sum"` for counts such
+# as population, `"bilinear"` for continuous values).
+as_raster_layer <- function(
+  x,
+  name = deparse(substitute(x)),
+  null_ok = FALSE,
+  method = "bilinear"
+) {
+  force(name)
+
   if (is.null(x) && isTRUE(null_ok)) {
     return(NULL)
   }
@@ -148,20 +157,144 @@ as_raster_layer <- function(x, name = deparse(substitute(x)), null_ok = FALSE) {
     )
   }
 
-  if (!is.na(raster::crs(x)) && !raster::isLonLat(x)) {
+  if (is.na(raster::crs(x))) {
+    assert_lonlat_extent(x, name)
+    raster::crs(x) <- "+proj=longlat +datum=WGS84 +no_defs"
+  } else if (!raster::isLonLat(x)) {
+    hint <- switch(
+      method,
+      sum = " (which preserves the totals of counts, such as population)",
+      bilinear = " (for continuous values; use {.code \"near\"} for classes)",
+      ""
+    )
+
     cli::cli_abort(
-      paste0(
-        "{.strong {cli::col_red(name)}} must be in geographic ",
-        "coordinates (longitude/latitude, WGS 84 / EPSG:4326), the CRS ",
-        "of the friction surfaces. Reproject it first, e.g. with ",
-        "{.code terra::project(x, \"EPSG:4326\", method = \"sum\")} ",
-        "for counts."
-      ),
-      wrap = TRUE
+      c(
+        paste0(
+          "{.strong {cli::col_red(name)}} must be in geographic ",
+          "coordinates (longitude/latitude, WGS 84 / EPSG:4326), the CRS ",
+          "of the friction surfaces."
+        ),
+        "i" = paste0(
+          "Reproject it first, e.g. with ",
+          "{.code terra::project(x, \"EPSG:4326\", method = \"{method}\")}",
+          hint,
+          "."
+        )
+      )
     )
   }
 
   x
+}
+
+# Spatial extents -----
+
+# Extent of a raster as a named vector (`xmin`, `xmax`, `ymin`, `ymax`).
+extent_values <- function(x) {
+  if (inherits(x, "SpatRaster")) {
+    return(as.vector(terra::ext(x)))
+  }
+
+  e <- raster::extent(x)
+
+  c(xmin = e@xmin, xmax = e@xmax, ymin = e@ymin, ymax = e@ymax)
+}
+
+# A raster without a CRS is assumed to be in longitude/latitude (WGS 84), if
+# its coordinates allow it.
+assert_lonlat_extent <- function(x, name) {
+  e <- extent_values(x)
+
+  if (
+    e[["xmin"]] < -180.5 || e[["xmax"]] > 360.5 ||
+      e[["ymin"]] < -90.5 || e[["ymax"]] > 90.5
+  ) {
+    cli::cli_abort(
+      c(
+        paste0(
+          "{.strong {cli::col_red(name)}} has no coordinate reference ",
+          "system (CRS), and its coordinates are not longitude/latitude."
+        ),
+        "i" = paste0(
+          "Set its CRS, e.g. with {.code terra::crs(x) <- \"EPSG:32633\"}."
+        )
+      )
+    )
+  }
+
+  cli::cli_warn(
+    paste0(
+      "{.strong {name}} has no coordinate reference system (CRS). Its ",
+      "coordinates are assumed to be longitude/latitude (WGS 84 / ",
+      "EPSG:4326)."
+    )
+  )
+
+  invisible(TRUE)
+}
+
+# Share of the area of `bb_area` (WGS 84) within the extent `e` (`xmin`,
+# `xmax`, `ymin`, `ymax`, in longitude/latitude).
+area_share <- function(bb_area, e) {
+  area <- terra::vect(sf::st_geometry(bb_area))
+  total <- sum(terra::expanse(area))
+
+  if (
+    e[["xmax"]] <= e[["xmin"]] || e[["ymax"]] <= e[["ymin"]] || total <= 0
+  ) {
+    return(0)
+  }
+
+  inside <- terra::crop(area, terra::ext(e))
+
+  if (nrow(inside) == 0) {
+    return(0)
+  }
+
+  min(1, sum(terra::expanse(inside)) / total)
+}
+
+# Abort when the extent of the raster `x` does not overlap `bb_area`, and warn
+# when it covers less than 99% of it. `name` (which can contain `cli` markup)
+# describes `x`, and `consequence` explains what happens to the part of
+# `bb_area` outside `x`.
+check_area_coverage <- function(x, bb_area, name, consequence) {
+  e <- extent_values(x)
+  share <- area_share(bb_area, e)
+
+  if (share <= 0) {
+    area <- round(sf::st_bbox(bb_area), 4) #nolint
+    e <- round(e, 4)
+
+    cli::cli_abort(
+      c(
+        paste0(name, " does not overlap {.strong bb_area}."),
+        "i" = paste0(
+          "Extent of ", name, ": ",
+          "x {e[['xmin']]} to {e[['xmax']]}, y {e[['ymin']]} to {e[['ymax']]}."
+        ),
+        "i" = paste0(
+          "Extent of {.strong bb_area}: ",
+          "x {area[['xmin']]} to {area[['xmax']]}, ",
+          "y {area[['ymin']]} to {area[['ymax']]} ",
+          "(longitude/latitude)."
+        )
+      )
+    )
+  } else if (share < 0.99) {
+    cli::cli_warn(
+      c(
+        paste0(
+          name,
+          " covers only {round(share * 100, 1)}% of {.strong bb_area}."
+        ),
+        "i" = consequence
+      )
+    )
+  }
+
+  invisible(share)
 }
 
 # Transform `sf`/`sfc` objects to WGS 84 (EPSG:4326), the CRS of the friction

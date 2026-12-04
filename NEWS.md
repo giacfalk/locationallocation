@@ -1,3 +1,23 @@
+# locationallocation (development version)
+
+## New features
+
+- Any friction surface can be used instead of the Malaria Atlas Project (MAP) surfaces, via the new `surface` argument of `friction()`, `traveltime()`, `allocation()` and `allocation_discrete()`: a raster file path, or a `SpatRaster` or `RasterLayer` object, such as the output of `traveltime::get_friction_surface()` from the `traveltime` package (Ryan et al., 2025). Surfaces in a projected coordinate reference system (CRS) are reprojected, and their overlap with `bb_area` and their units (minutes per meter) are checked. `file` still works, and is superseded by `surface`.
+- `res_output = NULL` keeps the native resolution of the friction surface. Surfaces finer than `res_output` are aggregated with the fastest cell of each grid cell taking precedence, as in the MAP surfaces.
+- `allocation()` and `allocation_discrete()` can allocate facilities from scratch with a friction surface supplied via `surface`, without calling `traveltime()` first.
+- New `r5r_engine()` to compute travel times on the street (and public transport) network with the `r5r` package (Pereira et al., 2021), as an alternative to friction surfaces for city-scale analyses. It can be passed to `traveltime()`, `allocation()` and `allocation_discrete()` via the new `engine` argument. Friction surfaces remain the default. `r5r` (which requires Java) is an optional dependency.
+- `allocation_discrete(objective = "travel_time")` minimizes the (weighted) mean travel time to the nearest facility (*p*-median problem) instead of maximizing coverage.
+- `allocation_discrete(solver = "exact")` solves the discrete problem to optimality with integer linear programming, using the HiGHS solver of the optional `highs` package. It can be computationally intensive for large problems; `options(locationallocation.time_limit = seconds)` sets a time limit.
+- The outputs of `allocation()` and `allocation_discrete()` include the mean travel time to the nearest facility (`mean_travel_time`), and that of `allocation_discrete()` the `objective`.
+- New vignette, `vignette("optimality")`, comparing the heuristic and exact solutions on the Naples example.
+
+## Bug fixes and improvements
+
+- Inputs are checked for consistent coordinate reference systems (CRS) and extents. An error is raised when `demand`, `weights` or a friction surface does not overlap `bb_area`, and a warning when it covers less than 99% of it (or when `bb_area` extends beyond the friction surface of `traveltime`). `traveltime_stats()` checks the extent of `demand` in the same way.
+- Rasters without a CRS are assumed to be in longitude/latitude only if their coordinates allow it, with a warning.
+- The error raised for rasters in a projected CRS names the argument (it printed the whole object) and suggests a suitable reprojection method (`"sum"` for `demand`, `"bilinear"` for `weights`).
+- The documentation of `allocation()` no longer states that larger `shortlist` values yield better solutions.
+
 # locationallocation 0.2.1
 
 - `allocation()`, `allocation_discrete()` and `mask_raster_to_polygon()` are faster. Polygon masks are computed by rasterizing the polygon, and demand weights are computed on the cell values instead of on rasters. Results are unchanged.
