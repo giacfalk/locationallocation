@@ -9,7 +9,10 @@
 #   are none), `NA` outside the domain.
 # - `reachable`: domain cells with friction data (facilities placed elsewhere
 #   cannot reach any other cell).
-
+#
+# Travel times are computed on a friction surface (that of `traveltime`, or
+# one computed with `friction()`, optionally from `surface`), or with a
+# routing `engine`.
 allocation_setup <- function(
   demand,
   bb_area,
@@ -20,9 +23,30 @@ allocation_setup <- function(
   weights,
   approach,
   exp_demand,
-  exp_weights
+  exp_weights,
+  surface = NULL,
+  engine = NULL
 ) {
-  if (is.null(traveltime)) {
+  if (!is.null(traveltime) && (!is.null(surface) || !is.null(engine))) {
+    cli::cli_abort(
+      paste0(
+        "Supply either {.strong traveltime} or ",
+        "{.strong surface}/{.strong engine}: {.strong traveltime} already ",
+        "contains the friction surface (or routing engine) to use."
+      )
+    )
+  }
+
+  if (!is.null(engine)) {
+    warn_ignored_with_engine(surface = surface)
+  }
+
+  friction_data <- NULL
+
+  if (!is.null(traveltime)) {
+    engine <- traveltime$engine
+    friction_data <- traveltime$friction
+  } else if (is.null(engine)) {
     cli::cli_alert_info(
       paste0(
         "Travel time layer not detected. ",
@@ -33,22 +57,59 @@ allocation_setup <- function(
     friction_data <- friction(
       bb_area = bb_area,
       mode = mode,
-      res_output = res_output
+      res_output = res_output,
+      surface = surface
     )
-  } else {
-    friction_data <- traveltime$friction
+  }
+
+  template <- raster::raster(demand)
+
+  check_area_coverage(
+    demand,
+    bb_area,
+    name = "{.strong demand}",
+    consequence = paste0(
+      "The rest of {.strong bb_area} is ignored: coverage refers to the ",
+      "demand within the extent of {.strong demand}."
+    )
+  )
+
+  if (!is.null(weights)) {
+    check_area_coverage(
+      weights,
+      bb_area,
+      name = "{.strong weights}",
+      consequence = "The demand outside its extent has no weight."
+    )
   }
 
   friction_layer <- friction_data$friction_layer
-  template <- raster::raster(demand)
-  router <- routing_graph(friction_data$geocorrection_matrix, template)
+
+  if (is.null(engine)) {
+    if (!is.null(traveltime)) {
+      check_area_coverage(
+        friction_layer,
+        bb_area,
+        name = "The friction surface of {.strong traveltime}",
+        consequence = paste0(
+          "Travel times cannot be computed outside it: the demand there is ",
+          "ignored. Compute {.strong traveltime} with the same ",
+          "{.strong bb_area}."
+        )
+      )
+    }
+
+    extent_layer <- friction_layer
+  } else {
+    extent_layer <- template
+  }
 
   inside_area <- inside_polygon(template, bb_area)
 
   inside_extent <-
     template |>
     raster::xyFromCell(seq_len(raster::ncell(template))) |>
-    in_extent(friction_layer)
+    in_extent(extent_layer)
 
   domain <- inside_area & inside_extent
 
@@ -81,6 +142,12 @@ allocation_setup <- function(
     )
   }
 
+  router <- if (is.null(engine)) {
+    routing_graph(friction_data$geocorrection_matrix, template)
+  } else {
+    engine_router(engine, template, which(domain))
+  }
+
   # Baseline travel time, computed from the existing facilities exactly as for
   # new facilities (from the unmasked surface, then aligned to the demand grid).
   # Aligning the masked output of `traveltime()` instead would leave demand
@@ -88,7 +155,7 @@ allocation_setup <- function(
   tt0 <- rep(Inf, length(w))
 
   if (!is.null(facilities)) {
-    xy <- points_xy(facilities, within = friction_layer)
+    xy <- points_xy(facilities, within = extent_layer)
 
     if (nrow(xy) == 0) {
       cli::cli_alert_warning(
@@ -104,7 +171,13 @@ allocation_setup <- function(
 
   tt0[!domain] <- NA
 
-  friction_values <- grid_values(friction_layer, demand)
+  friction_values <- if (is.null(engine)) grid_values(friction_layer, demand)
+
+  reachable <- if (is.null(engine)) {
+    domain & !is.na(friction_values)
+  } else {
+    domain
+  }
 
   list(
     template = template,
@@ -112,11 +185,43 @@ allocation_setup <- function(
     total = total,
     tt0 = tt0,
     domain = domain,
-    reachable = domain & !is.na(friction_values),
+    reachable = reachable,
     friction_values = friction_values,
     friction_layer = friction_layer,
-    router = router
+    extent_layer = extent_layer,
+    router = router,
+    engine = engine
   )
+}
+
+# With a routing engine, travel times beyond the maximum trip duration are
+# unknown (infinite).
+assert_engine_duration <- function(setup, objectiveminutes) {
+  if (
+    !is.null(setup$engine) &&
+      objectiveminutes > setup$engine$max_trip_duration
+  ) {
+    cli::cli_abort(
+      paste0(
+        "{.strong objectiveminutes} ({objectiveminutes}) must not exceed ",
+        "the {.strong max_trip_duration} of the routing engine ",
+        "({setup$engine$max_trip_duration})."
+      )
+    )
+  }
+
+  invisible(TRUE)
+}
+
+# Weighted mean travel time (minutes) of the demand that can reach a facility.
+mean_travel_time <- function(setup, travel_time) {
+  ok <- !is.na(setup$w) & setup$w > 0 & is.finite(travel_time)
+
+  if (!any(ok)) {
+    return(NA_real_)
+  }
+
+  sum(setup$w[ok] * travel_time[ok]) / sum(setup$w[ok])
 }
 
 unmet_share <- function(setup, travel_time, objectiveminutes) {
@@ -241,18 +346,21 @@ allocate_continuous <- function(
   evaluate <- function(cells, step = windows$radius / 2) {
     cells <- setdiff(unique(cells), pool_cells)
 
-    for (cell in cells) {
-      travel_time <- travel_time_values(
-        setup$router,
-        raster::xyFromCell(setup$template, cell),
-        setup$template
-      )
-
-      pool_cells <<- c(pool_cells, cell)
-      pool_steps <<- c(pool_steps, step)
-      pool_sets[[length(pool_sets) + 1]] <<-
-        positive[which(travel_time[positive] <= objectiveminutes)]
+    if (length(cells) == 0) {
+      return(0L)
     }
+
+    sets <- per_origin(
+      setup,
+      raster::xyFromCell(setup$template, cells),
+      positive,
+      within_minutes(objectiveminutes),
+      progress = FALSE
+    )
+
+    pool_cells <<- c(pool_cells, cells)
+    pool_steps <<- c(pool_steps, rep(step, length(cells)))
+    pool_sets <<- c(pool_sets, lapply(sets, \(i) positive[i]))
 
     length(cells)
   }
@@ -485,7 +593,8 @@ allocate_continuous <- function(
 
 # Moving windows sized on the catchment radius: the distance that can be
 # traveled within `objectiveminutes` at the median friction of the study
-# area.
+# area (or, with a routing engine, the 90th percentile of the distance to the
+# cells reached within `objectiveminutes` from a sample of locations).
 #
 # - `kernel`: quartic kernel with a bandwidth equal to the catchment radius.
 #   The focal sum of the uncovered demand with this kernel approximates the
@@ -495,14 +604,17 @@ allocate_continuous <- function(
 # - `radius`: the catchment radius (meters); `min_step`: the size of a cell
 #   (meters); `mx`, `my`: meters per degree of longitude and latitude.
 catchment_windows <- function(setup, objectiveminutes) {
-  friction <- setup$friction_values[setup$domain]
-  friction <- friction[is.finite(friction) & friction > 0]
-  radius <- objectiveminutes / stats::median(friction) # meters
-
   res <- raster::res(setup$template)
   lat <- mean(c(raster::ymin(setup$template), raster::ymax(setup$template)))
   dx <- res[1] * 111320 * cos(lat * pi / 180)
   dy <- res[2] * 110574
+
+  radius <- catchment_radius(
+    setup,
+    objectiveminutes,
+    mx = dx / res[1],
+    my = dy / res[2]
+  )
 
   window <- function(r) {
     nx <- max(1, floor(r / dx))
@@ -528,6 +640,53 @@ catchment_windows <- function(setup, objectiveminutes) {
   )
 }
 
+# Catchment radius (meters). `mx`, `my`: meters per degree of longitude and
+# latitude.
+catchment_radius <- function(setup, objectiveminutes, mx, my) {
+  if (is.null(setup$engine)) {
+    friction <- setup$friction_values[setup$domain]
+    friction <- friction[is.finite(friction) & friction > 0]
+
+    return(objectiveminutes / stats::median(friction))
+  }
+
+  cells <- which(setup$reachable & !is.na(setup$w) & setup$w > 0)
+  sample <- cells[unique(round(seq(1, length(cells), length.out = 5)))]
+  xy <- raster::xyFromCell(setup$template, sample)
+  destinations <- which(setup$reachable)
+  dxy <- raster::xyFromCell(setup$template, destinations)
+
+  reached <- per_origin(
+    setup,
+    xy,
+    destinations,
+    within_minutes(objectiveminutes),
+    progress = FALSE
+  )
+
+  radii <- vapply(
+    seq_len(nrow(xy)),
+    function(k) {
+      i <- reached[[k]]
+      if (length(i) == 0) return(NA_real_)
+
+      distance <- sqrt(
+        ((dxy[i, 1] - xy[k, 1]) * mx)^2 + ((dxy[i, 2] - xy[k, 2]) * my)^2
+      )
+
+      stats::quantile(distance, 0.9, names = FALSE)
+    },
+    numeric(1)
+  )
+
+  radius <- stats::median(radii, na.rm = TRUE)
+
+  # Walking at 5 km/h if no location reaches other cells.
+  if (!is.finite(radius) || radius <= 0) radius <- objectiveminutes * 250 / 3
+
+  radius
+}
+
 # Discrete problem -----
 
 allocate_discrete <- function(
@@ -536,10 +695,12 @@ allocate_discrete <- function(
   objectiveminutes,
   objectiveshare,
   n_fac,
-  par
+  par,
+  objective = "coverage",
+  solver = "heuristic"
 ) {
   candidate_xy <- points_xy(candidate)
-  usable <- in_extent(candidate_xy, setup$friction_layer)
+  usable <- in_extent(candidate_xy, setup$extent_layer)
 
   if (!any(usable)) {
     cli::cli_abort(
@@ -552,7 +713,8 @@ allocate_discrete <- function(
     cli::cli_alert_warning(
       paste0(
         "{.strong {sum(!usable)}} candidate location{?s} outside the extent ",
-        "of {.strong bb_area} {?was/were} discarded."
+        "of {.strong bb_area} (or with empty geometries) {?was/were} ",
+        "discarded."
       )
     )
   }
@@ -560,35 +722,50 @@ allocate_discrete <- function(
   usable <- which(usable)
   n_fac <- min(n_fac, length(usable))
 
-  # Cells with positive demand not covered by the existing facilities.
-  uncovered <- which(setup$w > 0 & setup$tt0 > objectiveminutes)
-
-  cover <- coverage_sets(
-    setup = setup,
-    xy = candidate_xy[usable, , drop = FALSE],
-    cells = uncovered,
-    objectiveminutes = objectiveminutes,
-    par = par
-  )
-
-  base_unmet <- unmet_share(setup, setup$tt0, objectiveminutes)
-
-  target <- if (is.null(objectiveshare)) {
-    Inf
+  if (objective == "travel_time") {
+    selected <- usable[
+      allocate_pmedian(
+        setup = setup,
+        xy = candidate_xy[usable, , drop = FALSE],
+        n_fac = n_fac,
+        par = par,
+        solver = solver
+      )
+    ]
   } else {
-    (base_unmet - (1 - objectiveshare)) * setup$total
+    # Cells with positive demand not covered by the existing facilities.
+    uncovered <- which(setup$w > 0 & setup$tt0 > objectiveminutes)
+
+    cover <- coverage_sets(
+      setup = setup,
+      xy = candidate_xy[usable, , drop = FALSE],
+      cells = uncovered,
+      objectiveminutes = objectiveminutes,
+      par = par
+    )
+
+    base_unmet <- unmet_share(setup, setup$tt0, objectiveminutes)
+
+    target <- if (is.null(objectiveshare)) {
+      Inf
+    } else {
+      (base_unmet - (1 - objectiveshare)) * setup$total
+    }
+
+    solve <- if (solver == "exact") mclp_exact else mclp_solve
+
+    solution <- solve(
+      cover = cover,
+      w = setup$w[uncovered],
+      n_max = n_fac,
+      target = target,
+      total = setup$total,
+      base_unmet = base_unmet
+    )
+
+    selected <- usable[solution$selected]
   }
 
-  solution <- mclp_solve(
-    cover = cover,
-    w = setup$w[uncovered],
-    n_max = n_fac,
-    target = target,
-    total = setup$total,
-    base_unmet = base_unmet
-  )
-
-  selected <- usable[solution$selected]
   travel_time <- setup$tt0
 
   if (length(selected) > 0) {
@@ -614,7 +791,33 @@ allocate_discrete <- function(
 # the minimum of the travel times from each location, these sets fully
 # determine the coverage of any combination of candidates.
 coverage_sets <- function(setup, xy, cells, objectiveminutes, par = FALSE) {
+  per_origin(setup, xy, cells, within_minutes(objectiveminutes), par = par)
+}
+
+within_minutes <- function(objectiveminutes) {
+  force(objectiveminutes)
+
+  function(travel_time) which(travel_time <= objectiveminutes)
+}
+
+# Apply `fun` to the travel times from each point of `xy` to the cells `cells`
+# of the demand grid, optionally in parallel. Returns a list with an element
+# per point. With a routing engine, travel times are computed in batches of
+# points (the engine runs in parallel).
+per_origin <- function(
+  setup,
+  xy,
+  cells,
+  fun,
+  par = FALSE,
+  progress = TRUE
+) {
   n <- nrow(xy)
+
+  if (is_engine_router(setup$router)) {
+    return(engine_per_origin(setup, xy, cells, fun, progress = progress))
+  }
+
   cores <- min(n, max(1, parallel::detectCores() - 1, na.rm = TRUE))
 
   args <- list(
@@ -622,7 +825,7 @@ coverage_sets <- function(setup, xy, cells, objectiveminutes, par = FALSE) {
     template = setup$template,
     xy = xy,
     cells = cells,
-    objectiveminutes = objectiveminutes
+    fun = fun
   )
 
   if (isTRUE(par) && cores > 1) {
@@ -633,7 +836,7 @@ coverage_sets <- function(setup, xy, cells, objectiveminutes, par = FALSE) {
     if (.Platform$OS.type == "unix") {
       out <- do.call(
         parallel::mclapply,
-        c(list(seq_len(n), coverage_set, mc.cores = cores), args)
+        c(list(seq_len(n), origin_values, mc.cores = cores), args)
       )
     } else {
       cl <- parallel::makeCluster(cores)
@@ -648,38 +851,63 @@ coverage_sets <- function(setup, xy, cells, objectiveminutes, par = FALSE) {
 
       out <- do.call(
         parallel::parLapply,
-        c(list(cl, seq_len(n), coverage_set), args)
+        c(list(cl, seq_len(n), origin_values), args)
       )
     }
 
     cli::cli_progress_done()
   } else {
-    out <- do.call(
-      lapply,
-      c(
-        list(
-          cli::cli_progress_along(
-            seq_len(n),
-            "Computing travel times from candidate locations"
-          ),
-          coverage_set
-        ),
-        args
+    index <- if (isTRUE(progress)) {
+      cli::cli_progress_along(
+        seq_len(n),
+        "Computing travel times from candidate locations"
       )
-    )
+    } else {
+      seq_len(n)
+    }
+
+    out <- do.call(lapply, c(list(index, origin_values), args))
   }
 
   out
 }
 
-coverage_set <- function(j, router, template, xy, cells, objectiveminutes) {
-  travel_time <- travel_time_values(
-    router,
-    xy[j, , drop = FALSE],
-    template
-  )
+origin_values <- function(j, router, template, xy, cells, fun) {
+  travel_time <- travel_time_values(router, xy[j, , drop = FALSE], template)
 
-  which(travel_time[cells] <= objectiveminutes)
+  fun(travel_time[cells])
+}
+
+engine_per_origin <- function(
+  setup,
+  xy,
+  cells,
+  fun,
+  batch = 100,
+  progress = TRUE
+) {
+  n <- nrow(xy)
+  destinations <- raster::xyFromCell(setup$template, cells)
+  out <- vector("list", n)
+  batches <- split(seq_len(n), ceiling(seq_len(n) / batch))
+
+  if (isTRUE(progress) && n > 1) {
+    cli::cli_progress_step(
+      "Computing travel times from {n} location{?s} with r5r"
+    )
+  }
+
+  for (index in batches) {
+    travel_time <- r5r_travel_times(
+      setup$router$engine,
+      xy[index, , drop = FALSE],
+      destinations
+    )
+
+    for (k in seq_along(index)) out[[index[k]]] <- fun(travel_time[, k])
+  }
+
+  out
 }
 
 # Greedy heuristic (Church & ReVelle, 1974) with vertex substitution

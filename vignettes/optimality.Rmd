@@ -1,0 +1,266 @@
+---
+title: "How close to optimal are the solutions?"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How close to optimal are the solutions?}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r}
+#| include: false
+
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+
+library(locationallocation)
+
+results <- utils::read.csv("optimality-benchmark.csv")
+
+percent <- function(x, digits = 3) {
+  ifelse(is.na(x), "", formatC(100 * x, format = "f", digits = digits))
+}
+
+seconds <- function(x) {
+  ifelse(is.na(x), "", formatC(x, format = "f", digits = 1))
+}
+
+# Share of the largest possible gain over the existing facilities attained.
+gain <- function(x, exact, baseline) {
+  ifelse(is.na(x), "", formatC(
+    100 * (x - baseline) / (exact - baseline),
+    format = "f",
+    digits = 1
+  ))
+}
+
+coverage_table <- function(scenario, continuous = FALSE) {
+  x <- results[results$scenario == scenario, ]
+
+  out <- data.frame(
+    p = x$p,
+    exact = percent(x$exact),
+    greedy = percent(x$greedy),
+    heuristic = percent(x$heuristic),
+    gain = gain(x$heuristic, x$exact, x$baseline),
+    exact_s = seconds(x$exact_seconds),
+    heuristic_s = seconds(x$heuristic_seconds)
+  )
+
+  names <- c(
+    "New facilities", "Exact (%)", "Greedy only (%)",
+    "Heuristic (%)", "Share of optimal gain (%)", "Exact (s)",
+    "Heuristic (s)"
+  )
+
+  if (isTRUE(continuous)) {
+    out$allocation <- percent(x$allocation)
+    out$allocation_gain <- gain(x$allocation, x$exact, x$baseline)
+    out$allocation_s <- seconds(x$allocation_seconds)
+    names <- c(
+      names, "allocation() (%)", "Share of optimal gain (%)",
+      "allocation() (s)"
+    )
+  }
+
+  knitr::kable(out, col.names = names, align = "r")
+}
+```
+
+The allocation functions of `locationallocation` solve location-allocation
+problems with heuristics: a greedy heuristic, which adds at each step the
+location covering the most demand not yet covered (Church & ReVelle, 1974),
+refined by vertex substitution, which swaps locations as long as the solution
+improves (Teitz & Bart, 1968). Heuristics are fast, but their solutions are
+not guaranteed to be optimal.
+
+`allocation_discrete(solver = "exact")` solves the discrete problem to
+optimality instead, as an integer linear program, with the HiGHS solver
+(Huangfu & Hall, 2018) of the [`highs`](https://cran.r-project.org/package=highs)
+package. This vignette compares the heuristic and exact solutions on the
+example data for Naples, Italy.
+
+## Setup
+
+- **Travel times**: walking, on the Malaria Atlas Project walking-only
+  friction surface resampled to 100 m (the friction surface bundled with the
+  package).
+- **Demand**: population (`naples_population`, 100 m grid), optionally
+  weighted by the number of hot days (`naples_hot_days`).
+- **Existing facilities**: the `r nrow(naples_fountains)` public drinking
+  fountains (`naples_fountains`), which cover
+  `r percent(results$baseline[1], 2)`% of the population within 15 minutes.
+- **Objective**: cover as much demand as possible within 15 minutes with `p`
+  new fountains (maximal covering location problem), or minimize the mean
+  travel time to the nearest fountain (*p*-median problem).
+
+The scenarios are:
+
+- **A**. Discrete problem: 300 random candidate sites.
+- **B**. As A, with heat-weighted demand.
+- **C**. Continuous problem: every reachable cell of the 100 m grid is a
+  candidate site (`r format(results$candidates[grepl("^C", results$scenario)][1], big.mark = ",")`
+  sites). The exact optimum on this grid is compared with `allocation()`,
+  which evaluates only a small number of promising locations.
+- **D**. As A, minimizing the mean travel time
+  (`objective = "travel_time"`).
+
+The tables report the coverage (or mean travel time) of the exact solution,
+of the greedy heuristic alone, and of the greedy heuristic with vertex
+substitution used by the package ("Heuristic"), and the share of the largest
+possible improvement over the existing fountains that the heuristic attains
+("Share of optimal gain"). Times are in seconds, on a laptop, and exclude the
+computation of the travel times (shared by both solvers).
+
+## Coverage objective
+
+### A. Discrete problem, 300 candidate sites
+
+```{r}
+#| echo: false
+
+coverage_table("A. Discrete, 300 candidates")
+```
+
+### B. Discrete problem, heat-weighted demand
+
+```{r}
+#| echo: false
+
+coverage_table("B. Discrete, 300 candidates, heat-weighted demand")
+```
+
+### C. Continuous problem
+
+```{r}
+#| echo: false
+
+coverage_table("C. Continuous, all 18,848 reachable cells", continuous = TRUE)
+```
+
+## Mean travel time objective
+
+### D. Discrete problem, 300 candidate sites
+
+```{r}
+#| echo: false
+
+x <- results[grepl("^D", results$scenario), ]
+
+knitr::kable(
+  data.frame(
+    p = x$p,
+    exact = formatC(x$exact, format = "f", digits = 4),
+    heuristic = formatC(x$heuristic, format = "f", digits = 4),
+    gain = gain(x$heuristic, x$exact, x$baseline),
+    exact_s = seconds(x$exact_seconds),
+    heuristic_s = seconds(x$heuristic_seconds)
+  ),
+  col.names = c(
+    "New facilities", "Exact (min)", "Heuristic (min)",
+    "Share of optimal gain (%)", "Exact (s)", "Heuristic (s)"
+  ),
+  align = "r"
+)
+```
+
+## Findings
+
+- **Discrete problem (A, B)**. The heuristic found the optimal solution in
+  9 of the 11 cases. With 10 and 15 new fountains, its coverage was 0.003
+  and 0.03 percentage points below the optimum (99.97% and 99.7% of the
+  largest possible gain). The greedy heuristic alone was optimal with up to 7
+  new fountains in A, and in all cases in B; vertex substitution narrowed
+  the gap where it was not.
+- **Continuous problem (C)**. With every cell of the grid as a candidate
+  site, the heuristic was optimal in all cases (vertex substitution fixed
+  the greedy solutions with 5 and 9 new fountains). `allocation()`, which
+  evaluates only a shortlist of promising locations and refines them with a
+  local search, attained 97.7% to 100% of the largest possible gain (at most
+  0.2 percentage points of coverage below the optimum).
+- **Mean travel time (D)**. The heuristic was optimal in all cases.
+- **Computation time**. With the coverage objective, the exact solver took
+  1 to 10 seconds with 300 candidate sites, and about 150 seconds with all
+  18,848 cells (against 6 to 24 seconds for `allocation()`). With the mean
+  travel time objective, it took 8 to 34 seconds, against 2 seconds at most
+  for the heuristic. Its computation time grows quickly with the number of
+  candidate sites, demand cells and new facilities.
+
+The heuristics are thus close to optimal on problems of this kind, and much
+faster. The exact solver is useful to certify that a solution is optimal,
+and for problems where the heuristics may fall short (e.g., many new
+facilities, or demand spread over many small clusters), if they are small
+enough to be solved in a reasonable time.
+
+## Using the exact solver
+
+The exact solver requires the `highs` package:
+
+```{r}
+#| eval: false
+
+install.packages("highs")
+```
+
+It is used like the heuristic:
+
+```{r}
+#| eval: false
+
+library(locationallocation)
+
+friction_file <- system.file(
+  "extdata", "naples-friction-walk.tif",
+  package = "locationallocation"
+)
+
+traveltime_data <-
+  naples_fountains |>
+  traveltime(bb_area = naples_shape, surface = friction_file)
+
+set.seed(42)
+
+candidate <- sf::st_sample(naples_shape, 300)
+
+exact <-
+  naples_population |>
+  allocation_discrete(
+    bb_area = naples_shape,
+    candidate = candidate,
+    facilities = naples_fountains,
+    traveltime = traveltime_data,
+    n_fac = 10,
+    objectiveminutes = 15,
+    solver = "exact"
+  )
+```
+
+Integer linear programs can be very computationally intensive for large
+problems: many candidate sites and demand cells, and especially the mean
+travel time objective, which has one variable per pair of candidate site and
+demand cell that the site could serve better than the existing facilities.
+A time limit (in seconds) can be set with
+`options(locationallocation.time_limit = 600)`: the best solution found
+within it is then returned, with a warning reporting its gap to the optimum.
+
+To solve the continuous problem exactly, use the centroids of the cells of
+the demand grid (or of a coarser grid) as candidate sites, as in scenario C.
+
+## Reproducing the benchmark
+
+The benchmark can be reproduced with the script
+[`data-raw/benchmark-optimality.R`](https://github.com/giacfalk/locationallocation/blob/main/data-raw/benchmark-optimality.R)
+of the package repository.
+
+## References
+
+Church, R., & ReVelle, C. (1974). The maximal covering location problem.
+*Papers of the Regional Science Association*, *32*(1), 101–118.
+<https://doi.org/10.1007/BF01942293>
+
+Huangfu, Q., & Hall, J. A. J. (2018). Parallelizing the dual revised simplex
+method. *Mathematical Programming Computation*, *10*(1), 119–142.
+<https://doi.org/10.1007/s12532-017-0130-5>
+
+Teitz, M. B., & Bart, P. (1968). Heuristic methods for estimating the
+generalized vertex median of a weighted graph. *Operations Research*,
+*16*(5), 955–961. <https://doi.org/10.1287/opre.16.5.955>

@@ -86,6 +86,7 @@ traveltime_data |>
 Other travel time functions: 
 \code{\link{default_road_speeds}()},
 \code{\link{friction}()},
+\code{\link{r5r_engine}()},
 \code{\link{traveltime}()},
 \code{\link{traveltime_plot}()}
 }

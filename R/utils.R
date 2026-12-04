@@ -1,5 +1,6 @@
 # Return a two-column (x, y) coordinate matrix of point geometries, optionally
-# keeping only the points that fall within the extent of a raster.
+# keeping only the points that fall within the extent of a raster (points
+# with empty geometries, whose coordinates are missing, are then dropped).
 points_xy <- function(x, within = NULL) {
   xy <- sf::st_coordinates(sf::st_geometry(x))[, c("X", "Y"), drop = FALSE]
   colnames(xy) <- c("x", "y")
@@ -14,8 +15,10 @@ points_xy <- function(x, within = NULL) {
 in_extent <- function(xy, within) {
   e <- raster::extent(within)
 
-  xy[, 1] >= e@xmin & xy[, 1] <= e@xmax &
+  inside <- xy[, 1] >= e@xmin & xy[, 1] <= e@xmax &
     xy[, 2] >= e@ymin & xy[, 2] <= e@ymax
+
+  !is.na(inside) & inside
 }
 
 # Values of `x` on the grid of `template` (nearest-neighbor resampling).
@@ -102,9 +105,31 @@ routing_graph <- function(transition, template = NULL) {
 # Travel time (minutes) from the nearest of one or more points, on the grid
 # of `template`. Equivalent to `gdistance::accCost()` followed by
 # nearest-neighbor alignment to `template`. `router` is the output of
-# `routing_graph()` (or a `TransitionLayer`).
+# `routing_graph()` (or a `TransitionLayer`), or of `engine_router()`.
 travel_time_values <- function(router, xy, template) {
   if (inherits(router, "TransitionLayer")) router <- routing_graph(router)
+
+  if (is_engine_router(router)) {
+    cells <- if (same_grid(router$template, template)) {
+      router$cells
+    } else {
+      seq_len(raster::ncell(template))
+    }
+
+    out <- rep(Inf, raster::ncell(template))
+
+    if (length(cells) > 0) {
+      out[cells] <-
+        router$engine |>
+        r5r_travel_times(
+          as.matrix(xy)[, 1:2, drop = FALSE],
+          raster::xyFromCell(template, cells)
+        ) |>
+        row_min()
+    }
+
+    return(out)
+  }
 
   cells <- raster::cellFromXY(router$grid, as.matrix(xy)[, 1:2, drop = FALSE])
   cells <- unique(cells[!is.na(cells)])

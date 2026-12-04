@@ -1,6 +1,6 @@
 Package: locationallocation
 Title: Maximal Coverage Location-Allocation Using Geospatial Data
-Version: 0.2.1
+Version: 0.2.1.9000
 Authors@R: c(
         person(
             given = "Giacomo",
@@ -60,12 +60,16 @@ Imports:
 Suggests:
     bslib (>= 0.9.0),
     covr (>= 3.6.5),
+    highs (>= 1.10.0),
     knitr (>= 1.50),
     lifecycle (>= 1.0.4),
+    r5r (>= 2.3.0),
     rmarkdown (>= 2.30),
     spelling (>= 2.3.2),
-    testthat (>= 3.3.0)
+    testthat (>= 3.3.0),
+    traveltime (>= 1.0.0)
 Config/testthat/edition: 3
+VignetteBuilder: knitr
 Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)

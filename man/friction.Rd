@@ -12,7 +12,8 @@ friction(
   cache = FALSE,
   file = NULL,
   roads = NULL,
-  road_speeds = default_road_speeds()
+  road_speeds = default_road_speeds(),
+  surface = NULL
 )
 }
 \arguments{
@@ -37,7 +38,8 @@ is no longer downscaled with a statistical model (see \emph{Details}).}
 
 \item{res_output}{(optional) A positive
 \link[checkmate:checkIntegerish]{integerish} number indicating the spatial
-resolution of the friction raster (and of the analysis), in meters. See
+resolution of the friction raster (and of the analysis), in meters, or
+\code{NULL} to use the native resolution of the friction surface. See
 \emph{Details} (default: \code{100}).}
 
 \item{cache}{(optional) A \code{\link[base:logical]{logical}} flag indicating
@@ -48,10 +50,9 @@ Malaria Atlas Project service is unavailable. See \emph{Details} of
 \code{\link[=friction]{friction()}} (default: \code{FALSE}).}
 
 \item{file}{(optional) A \code{\link[base:character]{character}} string indicating
-the path to a local Malaria Atlas Project friction surface raster file,
-used instead of downloading it: the walking-only surface, except with
-\code{mode = "fastest"} and \code{res_output >= 1000}, where it is the travel speed
-surface (default: \code{NULL}).}
+the path to a local friction surface raster file. Superseded by
+\code{surface}, which also accepts raster objects; supply only one of them
+(default: \code{NULL}).}
 
 \item{roads}{(optional) A \code{\link[sf:st_as_sf]{sf}} object with the road
 network (\code{LINESTRING} or \code{MULTILINESTRING} geometries), used when
@@ -65,6 +66,16 @@ OpenStreetMap (default: \code{NULL}).}
 with the speed (km/h) of each OpenStreetMap road class (\code{highway} tag).
 Road classes not in \code{road_speeds} are ignored (default:
 \code{\link[=default_road_speeds]{default_road_speeds()}}).}
+
+\item{surface}{(optional) A friction surface (minutes per meter) used
+instead of downloading the Malaria Atlas Project surfaces: the path to a
+raster file, or a \code{\link[terra:rast]{SpatRaster}} or
+\code{\link[raster:raster]{RasterLayer}} object (e.g., the output of
+\code{traveltime::get_friction_surface()}). It is used as the walking-only
+surface, except when it is used at its native resolution (\code{res_output}
+is \code{NULL} or \verb{>= 1000}), where it is used as is whatever the \code{mode}. See
+the \emph{Friction surfaces supplied by the user} section of
+\code{\link[=friction]{friction()}} (default: \code{NULL}).}
 }
 \value{
 An \link[base:invisible]{invisible} \code{\link[base:list]{list}} with the
@@ -82,21 +93,22 @@ with the geocorrection matrix for accurate distance calculations.
 \code{friction()} retrieves a
 \href{https://en.wikipedia.org/wiki/Friction_of_distance}{friction surface} layer
 from the Malaria Atlas Project (\href{https://malariaatlas.org/}{MAP}) database
-(Hay et al., 2006; Weiss et al., 2018, 2020) and produces it at the spatial
-resolution of the analysis, following the rules used to build the MAP
-surfaces.
+(Hay et al., 2006; Weiss et al., 2018, 2020), or uses a friction surface
+supplied by the user, and produces it at the spatial resolution of the
+analysis, following the rules used to build the MAP surfaces.
 
 Friction values are expressed in minutes required to travel one meter.
 
 An internet connection is required, unless the data are supplied via
-\code{file} and \code{roads}, or were cached by a previous call with \code{cache = TRUE}.
+\code{surface} and \code{roads}, or were cached by a previous call with
+\code{cache = TRUE}.
 }
 \details{
 \subsection{Spatial resolution}{
 
 The MAP surfaces have a resolution of 30 arc-seconds (~1 km). When
-\code{res_output >= 1000}, the surface of the chosen \code{mode} is used at its
-native resolution.
+\code{res_output} is \code{NULL} or \code{res_output >= 1000}, the surface of the chosen
+\code{mode} is used at its native resolution.
 
 When \code{res_output < 1000}, the surface is produced on a grid of about
 \code{res_output} meters following the rule used to build the MAP surfaces:
@@ -116,6 +128,36 @@ Railways, ferries and congestion are not modeled.
 The road network is downloaded from OpenStreetMap
 (\href{https://www.openstreetmap.org/}{OSM}) through the Overpass API, unless it
 is supplied via \code{roads}.
+}
+
+\subsection{Friction surfaces supplied by the user}{
+
+Any friction surface can be supplied via \code{surface}, as a raster file path
+or a \code{\link[terra:rast]{SpatRaster}} or \code{\link[raster:raster]{RasterLayer}}
+object, instead of downloading the MAP surfaces: for instance, a surface
+built from local data, or a MAP surface downloaded with
+\code{traveltime::get_friction_surface()} from the
+\href{https://cran.r-project.org/package=traveltime}{\code{traveltime}} package
+(Ryan et al., 2025). The surface is:
+\itemize{
+\item Reprojected to longitude/latitude (WGS 84) if it is in a projected
+coordinate reference system (CRS), with nearest-neighbor resampling. A
+surface without a CRS is assumed to be in longitude/latitude.
+\item Cropped to \code{bb_area}. An error is raised if it does not overlap
+\code{bb_area}, and a warning if it covers less than 99\% of it.
+\item Checked for units: values must be positive minutes per meter (cells
+that cannot be crossed are \code{NA}), and a warning is raised if the median
+implied speed (\eqn{0.06 / friction}, in km/h) is below 0.5 or above
+200 km/h.
+}
+
+With \code{res_output = NULL} (or \code{res_output >= 1000}), the surface is used as
+is, at its native resolution, whatever the \code{mode}. With
+\code{res_output < 1000}, it is resampled to a grid of about \code{res_output}
+meters (nearest neighbor, or the minimum friction within each cell when the
+surface is finer than the grid). With \code{mode = "fastest"}, it then takes the
+place of the MAP walking-only surface: the cells crossed by a road get the
+speed of the fastest road crossing them, if faster.
 }
 
 \subsection{Example data}{
@@ -140,7 +182,7 @@ which is then cached.
 }
 
 If none is available, the error message suggests downloading the global
-surface manually and supplying it via \code{file}.
+surface manually and supplying it via \code{surface}.
 
 The road network is obtained from the cache (with \code{cache = TRUE}) or from
 several public Overpass API servers in turn (each with a single attempt of
@@ -168,9 +210,17 @@ friction_file <- system.file(
 
 friction_data <-
   naples_shape |>
-  friction(res_output = 1000, file = friction_file)
+  friction(res_output = 1000, surface = friction_file)
 
 friction_data$friction_layer
+
+# Any friction surface (minutes per meter) can be supplied as a raster
+# object, e.g. a surface in a projected CRS, here at its native resolution
+surface <- terra::project(
+  terra::rast(friction_file), "EPSG:32633", method = "near"
+)
+
+naples_shape |> friction(res_output = NULL, surface = surface)
 
 \dontrun{
 # Download the surfaces (requires an internet connection)
@@ -208,10 +258,16 @@ friction surface} (Version 202001).
 
 OpenStreetMap Foundation. (n.d.). \emph{OpenStreetMap} [Computer software].
 \url{https://www.openstreetmap.org}
+
+Ryan, G. E., Tierney, N., Golding, N., & Weiss, D. J. (2025). traveltime:
+An R package to calculate travel time across a landscape from user-specified
+locations. \emph{Gates Open Research}, \emph{9}, 50.
+\doi{10.12688/gatesopenres.16356.1}
 }
 \seealso{
 Other travel time functions: 
 \code{\link{default_road_speeds}()},
+\code{\link{r5r_engine}()},
 \code{\link{traveltime}()},
 \code{\link{traveltime_plot}()},
 \code{\link{traveltime_stats}()}

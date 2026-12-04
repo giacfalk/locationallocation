@@ -18,6 +18,7 @@ given travel time.
 \item \code{\link[=friction]{friction()}} retrieves a friction surface (time needed to
 cross each cell) from the Malaria Atlas Project, for walking or for the
 fastest mode of transport, at the spatial resolution of the analysis.
+Any other friction surface can be supplied instead (\code{surface}).
 \item \code{\link[=traveltime]{traveltime()}} computes the travel time from any cell
 to the nearest existing facility.
 \code{\link[=traveltime_stats]{traveltime_stats()}} and
@@ -27,6 +28,7 @@ area of interest (continuous problem), and
 \code{\link[=allocation_discrete]{allocation_discrete()}} selects them among
 candidate locations (discrete problem), until a target share of the
 demand is covered or a maximum number of facilities is reached.
+\code{allocation_discrete()} can also minimize the mean travel time instead.
 \code{\link[=allocation_plot]{allocation_plot()}} maps the result.
 }
 
@@ -39,11 +41,16 @@ a hazard). The package includes example data for the city of Naples, Italy
 \section{Algorithms}{
 
 
-Travel times are least-cost paths over the friction surface. Both
-allocation problems are solved with a greedy heuristic that adds, at each
-step, the location covering the most demand not yet covered (Church &
-ReVelle, 1974), refined by vertex substitution (Teitz & Bart, 1968). See
-\code{\link[=allocation]{allocation()}} for details.
+Travel times are least-cost paths over the friction surface, or routes on
+the street network with the optional r5r engine
+(\code{\link[=r5r_engine]{r5r_engine()}}). Both allocation problems are solved with
+a greedy heuristic that adds, at each step, the location covering the most
+demand not yet covered (Church & ReVelle, 1974), refined by vertex
+substitution (Teitz & Bart, 1968). The discrete problem can also be solved
+exactly with integer linear programming (HiGHS). See
+\code{\link[=allocation]{allocation()}} for details, and
+\code{vignette("optimality", package = "locationallocation")} for a comparison
+of the heuristic and exact solutions.
 }
 
 \section{Online data}{
@@ -56,10 +63,34 @@ disk with \code{cache = TRUE}. See \code{\link[=friction]{friction()}} for detai
 for the options that control this behavior.
 }
 
+\section{Related packages}{
+
+\itemize{
+\item \href{https://cran.r-project.org/package=traveltime}{\code{traveltime}} (Ryan et
+al., 2025) computes travel time maps over the Malaria Atlas Project
+friction surfaces. Its friction surfaces
+(\code{traveltime::get_friction_surface()}) can be supplied to
+\code{\link[=friction]{friction()}}, \code{\link[=traveltime]{traveltime()}} and the
+allocation functions via \code{surface}.
+\item \href{https://ipea.github.io/r5r/}{\code{r5r}} (Pereira et al., 2021) computes
+travel times on street and public transport networks, and can be used as
+a routing engine (\code{\link[=r5r_engine]{r5r_engine()}}).
+}
+}
+
 \references{
 Church, R., & ReVelle, C. (1974). The maximal covering location problem.
 \emph{Papers of the Regional Science Association}, \emph{32}(1), 101–118.
 \doi{10.1007/BF01942293}
+
+Pereira, R. H. M., Saraiva, M., Herszenhut, D., Braga, C. K. V., & Conway,
+M. W. (2021). r5r: Rapid realistic routing on multimodal transport networks
+with R5 in R. \emph{Findings}, 21262. \doi{10.32866/001c.21262}
+
+Ryan, G. E., Tierney, N., Golding, N., & Weiss, D. J. (2025). traveltime:
+An R package to calculate travel time across a landscape from user-specified
+locations. \emph{Gates Open Research}, \emph{9}, 50.
+\doi{10.12688/gatesopenres.16356.1}
 
 Teitz, M. B., & Bart, P. (1968). Heuristic methods for estimating the
 generalized vertex median of a weighted graph. \emph{Operations Research},

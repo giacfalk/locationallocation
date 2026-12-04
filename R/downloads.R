@@ -104,22 +104,7 @@ with_retry <- function(fun, attempts = 2) {
 
 # MAP friction surface of a mode (`"walk"` or `"fastest"`), cropped to the
 # area of interest, as a `RasterLayer`.
-map_friction <- function(mode, bb_area, cache = FALSE, file = NULL) {
-  if (!is.null(file)) {
-    cli::cli_progress_step("Using user-provided friction data file")
-
-    out <-
-      file |>
-      terra::rast() |>
-      crop_to_area(bb_area) |>
-      raster::raster() |>
-      as_raster_layer(name = "file")
-
-    names(out) <- "friction"
-
-    return(out)
-  }
-
+map_friction <- function(mode, bb_area, cache = FALSE) {
   dataset <- map_datasets[[mode]]
 
   area_file <- file.path(
@@ -169,7 +154,7 @@ map_friction <- function(mode, bb_area, cache = FALSE, file = NULL) {
         ),
         "i" = paste0(
           "Download the global surface ({.url {map_global_urls[[dataset]]}}) ",
-          "and supply it via {.arg file}."
+          "and supply it via {.arg surface}."
         ),
         "i" = if (!isTRUE(cache)) {
           paste0(
