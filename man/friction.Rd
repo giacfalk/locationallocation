@@ -222,11 +222,18 @@ surface <- terra::project(
 
 naples_shape |> friction(res_output = NULL, surface = surface)
 
-\dontrun{
-# Download the surfaces (requires an internet connection)
-naples_shape |> friction()
+\donttest{
+# Download the walking surface (requires an internet connection)
+walk_data <- naples_shape |> friction(mode = "walk", res_output = 1000)
 
-naples_shape |> friction(mode = "fastest", cache = TRUE)
+walk_data$friction_layer
+
+# Fastest mode of transport on a 100 m grid, refined with the OpenStreetMap
+# road network (if the road network cannot be downloaded, a warning is
+# given and the Malaria Atlas Project travel speed surface is used instead)
+fastest_data <- naples_shape |> friction(mode = "fastest", res_output = 100)
+
+fastest_data$friction_layer
 }
 }
 \references{

@@ -1,6 +1,6 @@
 Package: locationallocation
 Title: Maximal Coverage Location-Allocation Using Geospatial Data
-Version: 0.2.1.9000
+Version: 0.2.2.9000
 Authors@R: c(
         person(
             given = "Giacomo",
@@ -17,8 +17,8 @@ Authors@R: c(
             comment = c(ORCID = "0000-0001-7782-759X")
         )
   )
-Description: Tools to solve Maximal Coverage Location-Allocation problems
-    with geospatial data, i.e., to place new facilities so that as much
+Description: Solves Maximal Coverage Location-Allocation problems with
+    geospatial data, i.e., places new facilities so that as much
     (optionally weighted) demand as possible can reach a facility within a
     given travel time. Travel times are computed over the friction surfaces of
     the Malaria Atlas Project (Weiss et al. (2018) <doi:10.1038/nature25181>),

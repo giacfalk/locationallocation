@@ -445,18 +445,24 @@ allocation_data <-
 
 allocation_data$mean_travel_time
 
-\dontrun{
-# Exact solution (requires the highs package)
-allocation_data <-
-  demand |>
-  allocation_discrete(
-    bb_area = naples_shape,
-    candidate = candidate,
-    facilities = naples_fountains,
-    traveltime = traveltime_data,
-    n_fac = 2,
-    solver = "exact"
-  )
+## Discrete problem: exact solution (requires the highs package) -----
+
+\donttest{
+if (requireNamespace("highs", quietly = TRUE)) {
+  allocation_data <-
+    demand |>
+    allocation_discrete(
+      bb_area = naples_shape,
+      candidate = candidate,
+      facilities = naples_fountains,
+      traveltime = traveltime_data,
+      n_fac = 2,
+      objectiveminutes = 15,
+      solver = "exact"
+    )
+
+  allocation_data
+}
 }
 }
 \references{

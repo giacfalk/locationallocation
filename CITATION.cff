@@ -9,13 +9,13 @@ type: software
 license: GPL-3.0-or-later
 title: 'locationallocation: Maximal Coverage Location-Allocation Using Geospatial
   Data'
-version: 0.2.1
+version: 0.2.2
 doi: 10.31223/X5XQ69
 identifiers:
 - type: url
   value: https://github.com/giacfalk/locationallocation/
-abstract: Tools to solve Maximal Coverage Location-Allocation problems with geospatial
-  data, i.e., to place new facilities so that as much (optionally weighted) demand
+abstract: Solves Maximal Coverage Location-Allocation problems with geospatial
+  data, i.e., places new facilities so that as much (optionally weighted) demand
   as possible can reach a facility within a given travel time. Travel times are computed
   over the friction surfaces of the Malaria Atlas Project (Weiss et al., 2018 <https://doi.org/10.1038/nature25181>),
   optionally refined with OpenStreetMap road networks. New facilities can be placed
