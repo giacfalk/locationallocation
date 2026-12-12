@@ -150,13 +150,13 @@ traveltime_data <-
     file = friction_file
   )
 #> ℹ Using user-provided friction data file
-#> ✔ Using user-provided friction data file [1.1s]
+#> ✔ Using user-provided friction data file [875ms]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [43ms]
+#> ✔ Computing transition matrix and geocorrection [68ms]
 #> 
 #> ℹ Computing travel time map
-#> ✔ Computing travel time map [17ms]
+#> ✔ Computing travel time map [25ms]
 #> 
 
 traveltime_data
@@ -172,17 +172,17 @@ traveltime_data <-
   traveltime(bb_area = naples_shape, mode = "walk", res_output = 100)
 #> ℹ Resampling the friction surface to 100 meters
 #> ℹ Downloading friction data from the Malaria Atlas Project
-#> ✔ Downloading friction data from the Malaria Atlas Project [630ms]
+#> ✔ Downloading friction data from the Malaria Atlas Project [782ms]
 #> 
 #> ℹ Resampling the friction surface to 100 meters
 
-#> ✔ Resampling the friction surface to 100 meters [2.8s]
+#> ✔ Resampling the friction surface to 100 meters [2.5s]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [807ms]
+#> ✔ Computing transition matrix and geocorrection [1.4s]
 #> 
 #> ℹ Computing travel time map
-#> ✔ Computing travel time map [129ms]
+#> ✔ Computing travel time map [969ms]
 #> 
 # }
 ```

@@ -12,7 +12,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/giacfalk/locationallocation/blob/main/inst/CITATION)
+[`inst/CITATION`](https://github.com/giacfalk/locationallocation/blob/v0.2.2/inst/CITATION)
 
 Falchetta, G. (2026). locationallocation: Solving Maximal Coverage
 Location-Allocation geospatial infrastructure assessment and planning

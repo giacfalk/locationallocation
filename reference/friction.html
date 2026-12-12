@@ -56,7 +56,7 @@ file and roads, or were cached by a previous call with cache = TRUE."><meta prop
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.svg" class="logo" alt=""><h1>Download a friction surface at the resolution of the analysis</h1>
-      <small class="dont-index">Source: <a href="https://github.com/giacfalk/locationallocation/blob/main/R/friction.R" class="external-link"><code>R/friction.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/giacfalk/locationallocation/blob/v0.2.2/R/friction.R" class="external-link"><code>R/friction.R</code></a></small>
       <div class="d-none name"><code>friction.Rd</code></div>
     </div>
 
@@ -274,10 +274,10 @@ friction surface</em> (Version 202001).
 <span class="r-in"><span>  <span class="va">naples_shape</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu">friction</span><span class="op">(</span>res_output <span class="op">=</span> <span class="fl">1000</span>, file <span class="op">=</span> <span class="va">friction_file</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Using user-provided friction data file</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Using user-provided friction data file <span style="color: #B2B2B2;">[648ms]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Using user-provided friction data file <span style="color: #B2B2B2;">[532ms]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Computing transition matrix and geocorrection</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Computing transition matrix and geocorrection <span style="color: #B2B2B2;">[46ms]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Computing transition matrix and geocorrection <span style="color: #B2B2B2;">[66ms]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">friction_data</span><span class="op">$</span><span class="va">friction_layer</span></span></span>
@@ -295,10 +295,10 @@ friction surface</em> (Version 202001).
 <span class="r-in"><span><span class="co"># Download the walking surface (requires an internet connection)</span></span></span>
 <span class="r-in"><span><span class="va">walk_data</span> <span class="op">&lt;-</span> <span class="va">naples_shape</span> <span class="op">|&gt;</span> <span class="fu">friction</span><span class="op">(</span>mode <span class="op">=</span> <span class="st">"walk"</span>, res_output <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Downloading friction data from the Malaria Atlas Project</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Downloading friction data from the Malaria Atlas Project <span style="color: #B2B2B2;">[16s]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Downloading friction data from the Malaria Atlas Project <span style="color: #B2B2B2;">[17.7s]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Computing transition matrix and geocorrection</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Computing transition matrix and geocorrection <span style="color: #B2B2B2;">[29ms]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Computing transition matrix and geocorrection <span style="color: #B2B2B2;">[42ms]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">walk_data</span><span class="op">$</span><span class="va">friction_layer</span></span></span>
@@ -317,18 +317,28 @@ friction surface</em> (Version 202001).
 <span class="r-in"><span><span class="co"># given and the Malaria Atlas Project travel speed surface is used instead)</span></span></span>
 <span class="r-in"><span><span class="va">fastest_data</span> <span class="op">&lt;-</span> <span class="va">naples_shape</span> <span class="op">|&gt;</span> <span class="fu">friction</span><span class="op">(</span>mode <span class="op">=</span> <span class="st">"fastest"</span>, res_output <span class="op">=</span> <span class="fl">100</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Downloading road network data from OpenStreetMap</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Downloading road network data from OpenStreetMap <span style="color: #B2B2B2;">[31.2s]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;">✖</span> Downloading road network data from OpenStreetMap <span style="color: #B2B2B2;">[23.1s]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The OpenStreetMap road network could not be downloaded.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;">✖</span> all Overpass API servers failed (maps.mail.ru: server unavailable (HTTP 504);</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   overpass-api.de: Timeout was reached [overpass-api.de]: Operation timed out</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   after 20002 milliseconds with 0 bytes received; overpass.kumi.systems: server</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   unavailable (HTTP 500); overpass.private.coffee: server unavailable (HTTP</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   500))</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Using the Malaria Atlas Project travel speed surface (~1 km) on the 100 m</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   grid instead.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Supply the road network via `roads`, or try again later (with `cache = TRUE`,</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   a successful download is cached).</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Resampling the friction surface to 100 meters</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Downloading friction data from the Malaria Atlas Project</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Downloading friction data from the Malaria Atlas Project <span style="color: #B2B2B2;">[728ms]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Downloading friction data from the Malaria Atlas Project <span style="color: #B2B2B2;">[2s]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Resampling the friction surface to 100 meters
 </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Resampling the friction surface to 100 meters <span style="color: #B2B2B2;">[3.6s]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Resampling the friction surface to 100 meters <span style="color: #B2B2B2;">[3.8s]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Computing transition matrix and geocorrection</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Computing transition matrix and geocorrection <span style="color: #B2B2B2;">[818ms]</span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Computing transition matrix and geocorrection <span style="color: #B2B2B2;">[2.3s]</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">fastest_data</span><span class="op">$</span><span class="va">friction_layer</span></span></span>
@@ -339,7 +349,7 @@ friction surface</em> (Version 202001).
 <span class="r-out co"><span class="r-pr">#&gt;</span> crs        : +proj=longlat +datum=WGS84 +no_defs </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> source     : memory</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> names      : friction </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> values     : 0.0006666667, 0.06307979  (min, max)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> values     : 6e-04, 0.03012054  (min, max)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

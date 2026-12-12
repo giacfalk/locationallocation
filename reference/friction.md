@@ -238,10 +238,10 @@ friction_data <-
   naples_shape |>
   friction(res_output = 1000, file = friction_file)
 #> ℹ Using user-provided friction data file
-#> ✔ Using user-provided friction data file [648ms]
+#> ✔ Using user-provided friction data file [532ms]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [46ms]
+#> ✔ Computing transition matrix and geocorrection [66ms]
 #> 
 
 friction_data$friction_layer
@@ -259,10 +259,10 @@ friction_data$friction_layer
 # Download the walking surface (requires an internet connection)
 walk_data <- naples_shape |> friction(mode = "walk", res_output = 1000)
 #> ℹ Downloading friction data from the Malaria Atlas Project
-#> ✔ Downloading friction data from the Malaria Atlas Project [16s]
+#> ✔ Downloading friction data from the Malaria Atlas Project [17.7s]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [29ms]
+#> ✔ Computing transition matrix and geocorrection [42ms]
 #> 
 
 walk_data$friction_layer
@@ -281,18 +281,28 @@ walk_data$friction_layer
 # given and the Malaria Atlas Project travel speed surface is used instead)
 fastest_data <- naples_shape |> friction(mode = "fastest", res_output = 100)
 #> ℹ Downloading road network data from OpenStreetMap
-#> ✔ Downloading road network data from OpenStreetMap [31.2s]
+#> ✖ Downloading road network data from OpenStreetMap [23.1s]
 #> 
+#> Warning: The OpenStreetMap road network could not be downloaded.
+#> ✖ all Overpass API servers failed (maps.mail.ru: server unavailable (HTTP 504);
+#>   overpass-api.de: Timeout was reached [overpass-api.de]: Operation timed out
+#>   after 20002 milliseconds with 0 bytes received; overpass.kumi.systems: server
+#>   unavailable (HTTP 500); overpass.private.coffee: server unavailable (HTTP
+#>   500))
+#> ℹ Using the Malaria Atlas Project travel speed surface (~1 km) on the 100 m
+#>   grid instead.
+#> ℹ Supply the road network via `roads`, or try again later (with `cache = TRUE`,
+#>   a successful download is cached).
 #> ℹ Resampling the friction surface to 100 meters
 #> ℹ Downloading friction data from the Malaria Atlas Project
-#> ✔ Downloading friction data from the Malaria Atlas Project [728ms]
+#> ✔ Downloading friction data from the Malaria Atlas Project [2s]
 #> 
 #> ℹ Resampling the friction surface to 100 meters
 
-#> ✔ Resampling the friction surface to 100 meters [3.6s]
+#> ✔ Resampling the friction surface to 100 meters [3.8s]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [818ms]
+#> ✔ Computing transition matrix and geocorrection [2.3s]
 #> 
 
 fastest_data$friction_layer
@@ -303,7 +313,7 @@ fastest_data$friction_layer
 #> crs        : +proj=longlat +datum=WGS84 +no_defs 
 #> source     : memory
 #> names      : friction 
-#> values     : 0.0006666667, 0.06307979  (min, max)
+#> values     : 6e-04, 0.03012054  (min, max)
 #> 
 # }
 ```
