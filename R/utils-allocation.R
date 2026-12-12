@@ -25,7 +25,8 @@ allocation_setup <- function(
   exp_demand,
   exp_weights,
   surface = NULL,
-  engine = NULL
+  engine = NULL,
+  cache = FALSE
 ) {
   if (!is.null(traveltime) && (!is.null(surface) || !is.null(engine))) {
     cli::cli_abort(
@@ -43,7 +44,11 @@ allocation_setup <- function(
 
   friction_data <- NULL
 
-  if (!is.null(traveltime)) {
+  if (is_friction(traveltime)) {
+    # Output of `friction()`: reuse the surface, without existing facilities
+    # needed to compute it.
+    friction_data <- traveltime
+  } else if (!is.null(traveltime)) {
     engine <- traveltime$engine
     friction_data <- traveltime$friction
   } else if (is.null(engine)) {
@@ -58,6 +63,7 @@ allocation_setup <- function(
       bb_area = bb_area,
       mode = mode,
       res_output = res_output,
+      cache = cache,
       surface = surface
     )
   }
@@ -115,6 +121,8 @@ allocation_setup <- function(
 
   demand_values <- raster::values(demand)
   demand_values[!inside_area] <- NA
+
+  check_demand_amount(demand_values)
 
   w <- weighted_demand(
     demand_values,

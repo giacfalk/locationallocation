@@ -95,6 +95,23 @@ traveltime <- function(
   surface = NULL,
   engine = NULL
 ) {
+  if (missing(facilities) || is.null(facilities)) {
+    cli::cli_abort(
+      c(
+        paste0(
+          "{.strong facilities} is required: {.fn traveltime} maps the ",
+          "travel time to existing facilities."
+        ),
+        "i" = paste0(
+          "To allocate facilities from scratch and reuse the friction ",
+          "surface across calls, compute it with {.fn friction} and pass it ",
+          "to {.fn allocation} or {.fn allocation_discrete} via ",
+          "{.arg traveltime}, with {.code facilities = NULL}."
+        )
+      )
+    )
+  }
+
   assert_facilities(facilities)
   assert_bb_area(bb_area)
   checkmate::assert_choice(mode, choices = c("walk", "fastest"))

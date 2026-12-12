@@ -82,8 +82,10 @@ assert_roads <- function(x, null_ok = FALSE) {
   invisible(TRUE)
 }
 
-assert_traveltime <- function(x, null_ok = FALSE) {
+# With `friction_ok = TRUE`, an output of `friction()` is also accepted.
+assert_traveltime <- function(x, null_ok = FALSE, friction_ok = FALSE) {
   checkmate::assert_flag(null_ok)
+  checkmate::assert_flag(friction_ok)
 
   if (is.null(x) && isTRUE(null_ok)) {
     return(invisible(TRUE))
@@ -91,13 +93,24 @@ assert_traveltime <- function(x, null_ok = FALSE) {
 
   name <- deparse(substitute(x)) #nolint
 
+  if (isTRUE(friction_ok) && is_friction(x)) {
+    return(invisible(TRUE))
+  }
+
   if (!inherits(x, "traveltime")) {
+    alternative <- if (isTRUE(friction_ok)) {
+      " or {.strong {cli::col_blue('friction()')}}"
+    } else {
+      ""
+    }
+
     cli::cli_abort(
       paste0(
         "{.strong {cli::col_red(name)}} ",
         "must be an output object from the ",
-        "{.strong {cli::col_blue('traveltime()')}} ",
-        "function."
+        "{.strong {cli::col_blue('traveltime()')}}",
+        alternative,
+        " function."
       )
     )
   }
@@ -186,6 +199,49 @@ as_raster_layer <- function(
   }
 
   x
+}
+
+# Warn when the `demand` values (within `bb_area`) look like an index or a
+# rate (e.g., a vulnerability score) rather than an amount per cell (e.g.,
+# people): every cell has a positive value, within a narrow range. Demand is
+# summed over the covered cells, so an index makes the allocation maximize the
+# area covered (weighted by the index) rather than the people covered.
+# Constant layers (e.g., `1` to maximize the area covered) are not reported.
+check_demand_amount <- function(demand) {
+  values <- demand[!is.na(demand)]
+
+  if (length(values) < 2) {
+    return(invisible(FALSE))
+  }
+
+  range <- range(values)
+  index_like <- range[1] > 0 && range[2] > range[1] && range[2] / range[1] <= 10
+
+  if (isTRUE(index_like)) {
+    low <- signif(range[1], 3) #nolint
+    high <- signif(range[2], 3) #nolint
+
+    cli::cli_warn(
+      c(
+        paste0(
+          "{.strong demand} looks like an index or a rate rather than an ",
+          "amount per cell: every cell has a value between {low} and {high}."
+        ),
+        "i" = paste0(
+          "Demand is summed over the cells that can reach a facility, so ",
+          "with an index the allocation maximizes the area covered (weighted ",
+          "by the index) rather than, e.g., the people covered."
+        ),
+        "i" = paste0(
+          "Use an amount per cell as {.strong demand} (e.g., the number of ",
+          "people) and supply indices (e.g., vulnerability or hazard scores) ",
+          "via {.strong weights}."
+        )
+      )
+    )
+  }
+
+  invisible(index_like)
 }
 
 # Spatial extents -----

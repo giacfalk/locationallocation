@@ -8,7 +8,7 @@
 allocation(
   demand,
   bb_area,
-  facilities,
+  facilities = NULL,
   traveltime = NULL,
   mode = "walk",
   dowscaling_model_type = NULL,
@@ -17,14 +17,15 @@ allocation(
   objectiveminutes = 15,
   objectiveshare = 0.99,
   heur = "kd",
-  approach = "norm",
+  approach = "absweights",
   exp_demand = 1,
   exp_weights = 1,
   n_fac = Inf,
   shortlist = 10,
   refine = TRUE,
   surface = NULL,
-  engine = NULL
+  engine = NULL,
+  cache = FALSE
 )
 
 allocation_discrete(
@@ -41,36 +42,39 @@ allocation_discrete(
   weights = NULL,
   objectiveminutes = 15,
   objectiveshare = NULL,
-  approach = "norm",
+  approach = "absweights",
   exp_demand = 1,
   exp_weights = 1,
   par = FALSE,
   objective = "coverage",
   solver = "heuristic",
   surface = NULL,
-  engine = NULL
+  engine = NULL,
+  cache = FALSE
 )
 }
 \arguments{
 \item{demand}{A \code{\link[raster:raster]{RasterLayer}} or single-layer
 \code{\link[terra:rast]{SpatRaster}} object with the demand (e.g., number of
 people per cell), in geographic coordinates (WGS 84). It defines the grid
-of the analysis.}
+of the analysis. Demand is summed over cells, so it must be an amount per
+cell, not an index or a rate (e.g., a vulnerability score).}
 
 \item{bb_area}{A \code{\link[sf:st_as_sf]{sf}} object with the polygon(s) of the
 area of interest.}
 
-\item{facilities}{A \code{\link[sf:st_as_sf]{sf}} object with the existing
-facilities, or \code{NULL} if there are no existing facilities. Required by
-\code{allocation()} (use \code{facilities = NULL} explicitly to allocate from
-scratch); optional in \code{allocation_discrete()} (default: \code{NULL}).}
+\item{facilities}{(optional) A \code{\link[sf:st_as_sf]{sf}} object with the
+existing facilities, or \code{NULL} if there are no existing facilities
+(default: \code{NULL}).}
 
 \item{traveltime}{(optional) The output of the \code{\link[=traveltime]{traveltime()}}
 function, whose friction surface (or routing engine) is reused to avoid
-downloading and downscaling it again. The travel times from \code{facilities}
-are recomputed on this surface. If \code{NULL}, the friction surface is
-computed with \code{\link[=friction]{friction()}} using \code{mode}, \code{res_output} and
-\code{surface}, unless an \code{engine} is supplied (default: \code{NULL}).}
+downloading and downscaling it again, or the output of the
+\code{\link[=friction]{friction()}} function, to reuse a friction surface when
+there are no existing facilities. The travel times from \code{facilities} are
+recomputed on this surface. If \code{NULL}, the friction surface is computed
+with \code{\link[=friction]{friction()}} using \code{mode}, \code{res_output}, \code{surface} and
+\code{cache}, unless an \code{engine} is supplied (default: \code{NULL}).}
 
 \item{mode}{(optional) A \code{\link[base:character]{character}} string indicating
 the mode of transport. Options are \code{"fastest"} and \code{"walk"} (default:
@@ -113,8 +117,8 @@ promising locations for each new facility. Options are \code{"kd"} and
 \code{"max"}. See \emph{Details} (default: \code{"kd"}).}
 
 \item{approach}{(optional) The approach used to combine the \code{demand} and
-\code{weights} layers. Options are \code{"norm"} and \code{"absweights"}. See \emph{Details}
-(default: \code{"norm"}).}
+\code{weights} layers. Options are \code{"absweights"} and \code{"norm"}. See \emph{Details}
+(default: \code{"absweights"}).}
 
 \item{exp_demand}{(optional) The exponent applied to the demand layer.
 Values greater than \code{1} increase the relative priority of high-demand
@@ -156,9 +160,17 @@ the \emph{Friction surfaces supplied by the user} section of
 street network instead of on a friction surface. Cannot be combined with
 \code{traveltime} (default: \code{NULL}).}
 
+\item{cache}{(optional) A \code{\link[base:logical]{logical}} flag indicating
+whether to cache downloaded data (friction surface of the area, road
+network) on disk and reuse it in later calls. It also enables a fallback
+to a one-time download of the global friction surface (~730 MB) when the
+Malaria Atlas Project service is unavailable. See \emph{Details} of
+\code{\link[=friction]{friction()}} (default: \code{FALSE}).}
+
 \item{candidate}{A \code{\link[sf:st_as_sf]{sf}} object with the candidate
 locations (\code{POINT} geometries) for the new facilities
-(\code{allocation_discrete()} only).}
+(\code{allocation_discrete()} only). To place new facilities anywhere within
+\code{bb_area}, use \code{allocation()} instead.}
 
 \item{n_samples}{Deprecated and ignored. \code{allocation_discrete()} no longer
 relies on random sampling (\code{allocation_discrete()} only).}
@@ -358,23 +370,34 @@ reaching the target coverage, then the selection of that size that
 maximizes coverage.
 }
 
-\subsection{Demand weights}{
+\subsection{Demand and weights}{
+
+\code{demand} is the amount to be covered in each cell, e.g., the number of
+people: it is summed over the cells that can reach a facility. It should
+not be an index or a rate (e.g., a vulnerability score), which would make
+the allocation maximize the area covered (weighted by the index) rather
+than the people covered; a warning is given when every cell has a positive
+demand within a narrow range. Indices belong in \code{weights}.
 
 When \code{weights} is provided, the demand to be covered is a combination of
 the \code{demand} and \code{weights} layers (e.g., population times exposure to a
 hazard):
 \itemize{
-\item \code{approach = "norm"}: \eqn{D^{a} \times W^{b}}, where \eqn{D} and \eqn{W}
-are the demand and weights layers rescaled to \eqn{[0, 1]} (min-max
-normalization). Note that cells with the lowest weight receive zero
-priority.
-\item \code{approach = "absweights"}: \eqn{D^{a} \times w^{b}}, where \eqn{w} are the
-raw (non-negative) weights. Priorities are proportional to the weights.
+\item \code{approach = "absweights"}: \eqn{D^{a} \times w^{b}}, where \eqn{D} is the
+demand and \eqn{w} are the raw (non-negative) weights. Priorities are
+proportional to the weights.
+\item \code{approach = "norm"}: \eqn{D^{a} \times W^{b}}, where \eqn{W} are the
+weights rescaled to \eqn{[0, 1]} (min-max normalization), which also
+accepts negative weights. Note that the cells with the lowest weight
+receive zero priority: with a classified layer (e.g., hazard classes),
+that is a whole class. A warning is given when these cells hold at least
+1\% of the demand.
 }
 
 with \eqn{a} = \code{exp_demand} and \eqn{b} = \code{exp_weights}. Without \code{weights},
-the demand is \eqn{demand^{a}}. Coverage and \code{objectiveshare} then refer to
-this weighted demand.
+the demand is \eqn{D^{a}}. Coverage and \code{objectiveshare} then refer to
+this weighted demand. Demand in cells where \code{weights} is missing (\code{NA}) is
+left out, with a warning.
 }
 }
 \examples{
