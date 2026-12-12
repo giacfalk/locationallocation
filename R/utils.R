@@ -1,5 +1,6 @@
 # Return a two-column (x, y) coordinate matrix of point geometries, optionally
-# keeping only the points that fall within the extent of a raster.
+# keeping only the points that fall within the extent of a raster (points
+# with empty geometries, whose coordinates are missing, are then dropped).
 points_xy <- function(x, within = NULL) {
   xy <- sf::st_coordinates(sf::st_geometry(x))[, c("X", "Y"), drop = FALSE]
   colnames(xy) <- c("x", "y")
@@ -14,8 +15,10 @@ points_xy <- function(x, within = NULL) {
 in_extent <- function(xy, within) {
   e <- raster::extent(within)
 
-  xy[, 1] >= e@xmin & xy[, 1] <= e@xmax &
+  inside <- xy[, 1] >= e@xmin & xy[, 1] <= e@xmax &
     xy[, 2] >= e@ymin & xy[, 2] <= e@ymax
+
+  !is.na(inside) & inside
 }
 
 # Values of `x` on the grid of `template` (nearest-neighbor resampling).
@@ -102,9 +105,31 @@ routing_graph <- function(transition, template = NULL) {
 # Travel time (minutes) from the nearest of one or more points, on the grid
 # of `template`. Equivalent to `gdistance::accCost()` followed by
 # nearest-neighbor alignment to `template`. `router` is the output of
-# `routing_graph()` (or a `TransitionLayer`).
+# `routing_graph()` (or a `TransitionLayer`), or of `engine_router()`.
 travel_time_values <- function(router, xy, template) {
   if (inherits(router, "TransitionLayer")) router <- routing_graph(router)
+
+  if (is_engine_router(router)) {
+    cells <- if (same_grid(router$template, template)) {
+      router$cells
+    } else {
+      seq_len(raster::ncell(template))
+    }
+
+    out <- rep(Inf, raster::ncell(template))
+
+    if (length(cells) > 0) {
+      out[cells] <-
+        router$engine |>
+        r5r_travel_times(
+          as.matrix(xy)[, 1:2, drop = FALSE],
+          raster::xyFromCell(template, cells)
+        ) |>
+        row_min()
+    }
+
+    return(out)
+  }
 
   cells <- raster::cellFromXY(router$grid, as.matrix(xy)[, 1:2, drop = FALSE])
   cells <- unique(cells[!is.na(cells)])
@@ -151,17 +176,24 @@ normalize_values <- function(x) {
 
 # Combine the demand values (cells of `template`) and the weights layer into
 # the (weighted) demand that the allocation routines try to cover.
+#
+# The demand is used as is: it is summed over the covered cells, and coverage
+# is a share of the total, so rescaling it would not change the solution
+# unless the rescaling shifts it (as a min-max normalization does, giving zero
+# demand to the cells with the lowest demand).
 weighted_demand <- function(
   demand,
   template,
   weights = NULL,
-  approach = "norm",
+  approach = "absweights",
   exp_demand = 1,
   exp_weights = 1
 ) {
   if (is.null(weights)) {
     return(demand^exp_demand)
   }
+
+  weights_extent <- weights
 
   if (same_grid(weights, template)) {
     weights <- raster::values(weights)
@@ -180,20 +212,95 @@ weighted_demand <- function(
 
   weights[is.na(demand)] <- NA
 
+  check_missing_weights(demand, weights, template, weights_extent)
+
   if (approach == "norm") {
-    normalize_values(demand)^exp_demand * normalize_values(weights)^exp_weights
-  } else {
-    if (isTRUE(min(weights, na.rm = TRUE) < 0)) {
-      cli::cli_abort(
+    weights <- normalize_values(weights)
+    check_zero_priority(demand, weights)
+  } else if (isTRUE(min(weights, na.rm = TRUE) < 0)) {
+    cli::cli_abort(
+      c(
         paste0(
           "{.strong weights} must be non-negative when ",
           "{.code approach = \"absweights\"}."
+        ),
+        "i" = paste0(
+          "Use {.code approach = \"norm\"} to rescale them to [0, 1] ",
+          "(min-max normalization)."
         )
       )
-    }
-
-    normalize_values(demand)^exp_demand * weights^exp_weights
+    )
   }
+
+  demand^exp_demand * weights^exp_weights
+}
+
+# Share of the (positive) demand in the cells selected by `which`.
+demand_share <- function(demand, which) {
+  positive <- !is.na(demand) & demand > 0
+  total <- sum(demand[positive])
+
+  if (total <= 0) {
+    return(0)
+  }
+
+  sum(demand[positive & which]) / total
+}
+
+# Warn when `weights` is missing (`NA`) in cells with demand within its
+# extent (the demand outside its extent is reported by
+# `check_area_coverage()`): that demand is left out of the allocation and of
+# the coverage.
+check_missing_weights <- function(demand, weights, template, weights_extent) {
+  inside <-
+    template |>
+    raster::xyFromCell(seq_len(raster::ncell(template))) |>
+    in_extent(weights_extent)
+
+  share <- demand_share(demand, inside & is.na(weights))
+
+  if (share >= 0.001) {
+    cli::cli_warn(
+      c(
+        paste0(
+          "{.strong weights} is missing ({.code NA}) in cells holding ",
+          "{round(share * 100, 1)}% of the demand."
+        ),
+        "i" = paste0(
+          "That demand is left out of the allocation and of the coverage. ",
+          "Fill the missing weights (e.g., with ",
+          "{.code terra::focal()} or a default value) to include it."
+        )
+      )
+    )
+  }
+
+  invisible(share)
+}
+
+# Warn when the min-max normalization of `weights` (`approach = "norm"`)
+# gives zero priority to a substantial share of the demand: all the cells
+# with the lowest weight, e.g., a whole class of a classified hazard layer.
+check_zero_priority <- function(demand, weights) {
+  share <- demand_share(demand, !is.na(weights) & weights == 0)
+
+  if (share >= 0.01) {
+    cli::cli_warn(
+      c(
+        paste0(
+          "{.code approach = \"norm\"} gives zero priority to ",
+          "{round(share * 100, 1)}% of the demand: the cells with the lowest ",
+          "weight are rescaled to 0."
+        ),
+        "i" = paste0(
+          "Use {.code approach = \"absweights\"} for priorities proportional ",
+          "to the weights."
+        )
+      )
+    )
+  }
+
+  invisible(share)
 }
 
 # Crop a `SpatRaster` to the extent of `bb_area`, keeping all cells that

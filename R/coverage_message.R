@@ -5,8 +5,22 @@ coverage_message <- function(allocation) {
   coverage <- allocation$coverage
   objective_minutes <- allocation$objective_minutes #nolint
   objective_share <- allocation$objective_share
+  mean_travel_time <- allocation$mean_travel_time #nolint
 
-  if (is.null(objective_share)) {
+  if (identical(allocation$objective, "travel_time")) {
+    cli::cli_alert_info(
+      paste0(
+        "{.strong {cli::col_red(n_fac)}} {cli::qty(n_fac)}facilit{?y/ies} ",
+        "allocated to minimize the mean travel time, which is ",
+        "{.strong {cli::col_green(round(mean_travel_time, 3))}} minutes. ",
+        "The coverage share within the ",
+        "{.strong {cli::col_yellow(objective_minutes)}} ",
+        "minutes threshold is ",
+        "{.strong {cli::col_green(round(coverage * 100, 5))}}%."
+      ),
+      wrap = TRUE
+    )
+  } else if (is.null(objective_share)) {
     cli::cli_alert_info(
       paste0(
         "{.strong {cli::col_red(n_fac)}} {cli::qty(n_fac)}facilit{?y/ies} ",
@@ -62,6 +76,14 @@ print.allocation <- function(x, ...) {
   )
 
   coverage_message(x)
+
+  if (!is.null(x$mean_travel_time)) {
+    cli::cli_text(
+      "Mean travel time to the nearest facility: ",
+      "{round(x$mean_travel_time, 3)} minutes."
+    )
+  }
+
   cli::cat_line()
   print(x$facilities, ...)
 
@@ -80,6 +102,10 @@ print.traveltime <- function(x, ...) {
 
   cli::cli_text("{.strong Travel time map}")
   cli::cli_ul()
+
+  if (!is.null(x$engine)) {
+    cli::cli_li("Routing engine: r5r ({x$engine$mode})")
+  }
   cli::cli_li(
     paste0(
       "Travel time (minutes): ",

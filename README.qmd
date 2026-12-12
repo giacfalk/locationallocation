@@ -63,8 +63,8 @@ Potential applications of the package extend to the domains of public infrastruc
 
 ### How it works
 
-- **Travel time.** Travel times are least-cost paths over the global friction surfaces of the [Malaria Atlas Project](https://malariaatlas.org/) (MAP), for walking or for the fastest mode of transport. At resolutions finer than their native ~1 km, the surfaces are produced with the same rule used to build them (the fastest mode available in a cell takes precedence), using road speeds from [OpenStreetMap](https://www.openstreetmap.org/) for the fastest mode.
-- **Allocation.** New facilities are added so as to maximize the share of (optionally weighted) demand that can reach a facility within a travel time threshold, until a target share is covered or a maximum number of facilities is reached. Facilities can be placed anywhere within the study area (continuous problem, [`allocation()`](https://giacfalk.github.io/locationallocation/reference/allocation.html)) or chosen among candidate locations (discrete problem, [`allocation_discrete()`](https://giacfalk.github.io/locationallocation/reference/allocation.html)). Both problems are solved with a greedy heuristic, which adds at each step the location covering the most demand not yet covered ([Church & ReVelle, 1974](https://doi.org/10.1007/BF01942293)), refined by swapping locations as long as coverage improves ([Teitz & Bart, 1968](https://doi.org/10.1287/opre.16.5.955)).
+- **Travel time.** Travel times are least-cost paths over the global friction surfaces of the [Malaria Atlas Project](https://malariaatlas.org/) (MAP), for walking or for the fastest mode of transport. At resolutions finer than their native ~1 km, the surfaces are produced with the same rule used to build them (the fastest mode available in a cell takes precedence), using road speeds from [OpenStreetMap](https://www.openstreetmap.org/) for the fastest mode. Any other friction surface can be supplied instead (`surface`), such as those of the [`traveltime`](https://cran.r-project.org/package=traveltime) package. For city-scale analyses where the street network matters, travel times can also be computed on street and public transport networks with the [`r5r`](https://ipea.github.io/r5r/) package ([`r5r_engine()`](https://giacfalk.github.io/locationallocation/reference/r5r_engine.html)).
+- **Allocation.** New facilities are added so as to maximize the share of (optionally weighted) demand that can reach a facility within a travel time threshold, until a target share is covered or a maximum number of facilities is reached. Facilities can be placed anywhere within the study area (continuous problem, [`allocation()`](https://giacfalk.github.io/locationallocation/reference/allocation.html)) or chosen among candidate locations (discrete problem, [`allocation_discrete()`](https://giacfalk.github.io/locationallocation/reference/allocation.html)). Both problems are solved with a greedy heuristic, which adds at each step the location covering the most demand not yet covered ([Church & ReVelle, 1974](https://doi.org/10.1007/BF01942293)), refined by swapping locations as long as coverage improves ([Teitz & Bart, 1968](https://doi.org/10.1287/opre.16.5.955)). The discrete problem can also minimize the mean travel time to the nearest facility (*p*-median problem), and be solved to optimality with integer linear programming (`solver = "exact"`, see [How close to optimal?](#how-close-to-optimal)).
 - **Online data.** Friction surfaces and road networks are downloaded on demand, with fallbacks (retries, mirrors, and a fallback surface) when online services are unavailable. Set `cache = TRUE` to store the downloaded data and reuse it in later calls.
 
 > If you find this project useful, please consider giving it a star! &nbsp; [![GitHub Repository Stars](https://img.shields.io/github/stars/giacfalk/locationallocation)](https://github.com/giacfalk/locationallocation/)
@@ -411,6 +411,24 @@ allocation_data |>
 
 allocation_data |> allocation_plot(naples_shape)
 ```
+
+## How close to optimal?
+
+The allocation functions use heuristics, which are fast but not guaranteed to find the best solution. On the Naples example (a 15-minute walk to the drinking fountains, 90.1% of the population covered by the existing ones), their solutions were compared with the optimal solutions found with integer linear programming (`solver = "exact"`). The table shows the share of the largest possible improvement over the existing fountains attained by the heuristics.
+
+| Problem | New facilities | Share of the optimal gain attained |
+|:---|:--:|:--:|
+| Discrete, 300 candidate sites | 1–15 | 99.7–100% (optimal in 5 of 7 cases) |
+| Discrete, 300 candidate sites, heat-weighted demand | 1–10 | 100% (optimal in all cases) |
+| Continuous (`allocation()`), against the optimum over all 18,848 cells | 1–9 | 97.7–100% |
+| Discrete, 300 candidate sites, mean travel time objective | 1–10 | 100% (optimal in all cases) |
+
+The heuristics took at most 24 seconds, and the exact solver up to 160 seconds. See the [optimality vignette](https://giacfalk.github.io/locationallocation/articles/optimality.html) for details.
+
+## Related packages
+
+- [`traveltime`](https://cran.r-project.org/package=traveltime) ([Ryan et al., 2025](https://doi.org/10.12688/gatesopenres.16356.1)) computes travel time maps over the Malaria Atlas Project friction surfaces. Its friction surfaces (`traveltime::get_friction_surface()`) can be passed to `locationallocation` via the `surface` argument.
+- [`r5r`](https://ipea.github.io/r5r/) ([Pereira et al., 2021](https://doi.org/10.32866/001c.21262)) computes travel times on street and public transport networks, and can be used as a routing engine via [`r5r_engine()`](https://giacfalk.github.io/locationallocation/reference/r5r_engine.html).
 
 ## Citation
 

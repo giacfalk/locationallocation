@@ -19,7 +19,8 @@ traveltime_stats(
 \item{demand}{A \code{\link[raster:raster]{RasterLayer}} or single-layer
 \code{\link[terra:rast]{SpatRaster}} object with the demand (e.g., number of
 people per cell), in geographic coordinates (WGS 84). It defines the grid
-of the analysis.}
+of the analysis. Demand is summed over cells, so it must be an amount per
+cell, not an index or a rate (e.g., a vulnerability score).}
 
 \item{objectiveminutes}{(optional) A number indicating the travel time
 threshold, in minutes, within which demand is considered covered
@@ -86,6 +87,7 @@ traveltime_data |>
 Other travel time functions: 
 \code{\link{default_road_speeds}()},
 \code{\link{friction}()},
+\code{\link{r5r_engine}()},
 \code{\link{traveltime}()},
 \code{\link{traveltime_plot}()}
 }

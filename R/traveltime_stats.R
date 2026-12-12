@@ -69,7 +69,7 @@ traveltime_stats <- function(
   print = TRUE
 ) {
   assert_traveltime(traveltime)
-  demand <- as_raster_layer(demand)
+  demand <- as_raster_layer(demand, method = "sum")
   checkmate::assert_number(objectiveminutes, lower = 0, finite = TRUE)
   checkmate::assert_numeric(
     breaks,
@@ -86,6 +86,8 @@ traveltime_stats <- function(
   # nolint start
   traveltime_values <- demand_values <- cumulative_coverage <- th <- NULL
   # nolint end
+
+  check_demand_extent(traveltime$travel_time, demand)
 
   travel_time <- grid_values(traveltime$travel_time, demand)
   demand_values <- raster::values(demand)
@@ -165,6 +167,40 @@ traveltime_stats <- function(
     plot = plot
   ) |>
     invisible()
+}
+
+# Abort when `demand` does not overlap the study area (the cells of the travel
+# time map that are not `NA`), and warn when it covers less than 99% of it.
+check_demand_extent <- function(travel_time, demand) {
+  area <- which(!is.na(raster::values(travel_time)))
+
+  outside <-
+    travel_time |>
+    raster::xyFromCell(area) |>
+    in_extent(demand) |>
+    magrittr::not()
+
+  if (length(area) > 0 && all(outside)) {
+    cli::cli_abort(
+      paste0(
+        "{.strong demand} does not overlap the travel time map of ",
+        "{.strong traveltime}."
+      )
+    )
+  } else if (mean(outside) > 0.01) {
+    cli::cli_warn(
+      c(
+        paste0(
+          "{.strong demand} covers only ",
+          "{round((1 - mean(outside)) * 100, 1)}% of the travel time map ",
+          "of {.strong traveltime}."
+        ),
+        "i" = "Coverage refers to the demand within the extent of the map."
+      )
+    )
+  }
+
+  invisible(TRUE)
 }
 
 # Share of `demand` with a travel time within `objectiveminutes`. `NA` cells

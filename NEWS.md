@@ -1,3 +1,33 @@
+# locationallocation (development version)
+
+## Breaking changes
+
+- `allocation()` and `allocation_discrete()` use `approach = "absweights"` by default (it was `"norm"`). The min-max normalization of `"norm"` gives zero priority to the cells with the lowest weight, which with a classified layer (e.g., hazard classes) is a whole class: in a test on a county with a binned heat-hazard layer, 63% of the area, including the densest and most susceptible neighborhoods, got no weight. `"absweights"` keeps priorities proportional to the weights. `"norm"` remains available (e.g., for weights with negative values), and now warns when the cells it rescales to zero hold at least 1% of the demand.
+- `demand` is no longer min-max normalized when `weights` is supplied (with either approach): it is used as is, as without `weights`. Rescaling the demand does not change the solution, but the min-max shift gave zero demand to the cells with the lowest demand. Results are unchanged for demand layers whose minimum is zero (e.g., population).
+
+## New features
+
+- Any friction surface can be used instead of the Malaria Atlas Project (MAP) surfaces, via the new `surface` argument of `friction()`, `traveltime()`, `allocation()` and `allocation_discrete()`: a raster file path, or a `SpatRaster` or `RasterLayer` object, such as the output of `traveltime::get_friction_surface()` from the `traveltime` package (Ryan et al., 2025). Surfaces in a projected coordinate reference system (CRS) are reprojected, and their overlap with `bb_area` and their units (minutes per meter) are checked. `file` still works, and is superseded by `surface`.
+- `res_output = NULL` keeps the native resolution of the friction surface. Surfaces finer than `res_output` are aggregated with the fastest cell of each grid cell taking precedence, as in the MAP surfaces.
+- `allocation()` and `allocation_discrete()` can allocate facilities from scratch with a friction surface supplied via `surface`, without calling `traveltime()` first.
+- New `r5r_engine()` to compute travel times on the street (and public transport) network with the `r5r` package (Pereira et al., 2021), as an alternative to friction surfaces for city-scale analyses. It can be passed to `traveltime()`, `allocation()` and `allocation_discrete()` via the new `engine` argument. Friction surfaces remain the default. `r5r` (which requires Java) is an optional dependency.
+- `allocation_discrete(objective = "travel_time")` minimizes the (weighted) mean travel time to the nearest facility (*p*-median problem) instead of maximizing coverage.
+- `allocation_discrete(solver = "exact")` solves the discrete problem to optimality with integer linear programming, using the HiGHS solver of the optional `highs` package. It can be computationally intensive for large problems; `options(locationallocation.time_limit = seconds)` sets a time limit.
+- The outputs of `allocation()` and `allocation_discrete()` include the mean travel time to the nearest facility (`mean_travel_time`), and that of `allocation_discrete()` the `objective`.
+- New vignette, `vignette("optimality")`, comparing the heuristic and exact solutions on the Naples example.
+- The output of `friction()` (now of class `friction`) can be passed to `allocation()` and `allocation_discrete()` via `traveltime`, to reuse a friction surface across calls when there are no existing facilities (`traveltime()` requires facilities). Both functions also gain a `cache` argument, passed to `friction()` when they compute the surface themselves.
+
+## Bug fixes and improvements
+
+- Inputs are checked for consistent coordinate reference systems (CRS) and extents. An error is raised when `demand`, `weights` or a friction surface does not overlap `bb_area`, and a warning when it covers less than 99% of it (or when `bb_area` extends beyond the friction surface of `traveltime`). `traveltime_stats()` checks the extent of `demand` in the same way.
+- Rasters without a CRS are assumed to be in longitude/latitude only if their coordinates allow it, with a warning.
+- The error raised for rasters in a projected CRS names the argument (it printed the whole object) and suggests a suitable reprojection method (`"sum"` for `demand`, `"bilinear"` for `weights`).
+- The documentation of `allocation()` no longer states that larger `shortlist` values yield better solutions.
+- `allocation()` and `allocation_discrete()` warn when `demand` looks like an index or a rate rather than an amount per cell (every cell has a positive value, within a factor of 10): demand is summed over the covered cells, so an index makes the allocation maximize the area covered rather than, e.g., the people covered. The documentation of `demand` says so.
+- `allocation()` and `allocation_discrete()` warn when `weights` is missing (`NA`) in cells holding at least 0.1% of the demand within its extent: that demand was silently left out of the allocation and of the coverage.
+- `facilities` defaults to `NULL` in `allocation()`, as in `allocation_discrete()`.
+- `allocation_discrete()` without `candidate`, and `traveltime()` without `facilities`, give errors that point to the alternatives (`allocation()`, and `friction()` passed via `traveltime`).
+
 # locationallocation 0.2.2
 
 - The examples that download data (`friction()` and `traveltime()`) are wrapped in `\donttest{}` instead of `\dontrun{}`, and no longer write to the user's cache directory.

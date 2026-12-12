@@ -28,7 +28,6 @@ navbar:
   components:
     home: ~
     intro: ~
-    articles: ~
 
 reference:
 - title: Travel Time
@@ -38,6 +37,7 @@ reference:
   - friction
   - traveltime
   - default_road_speeds
+  - r5r_engine
 
 - title: Maximal Coverage Location-Allocation (MCLA)
   desc: >

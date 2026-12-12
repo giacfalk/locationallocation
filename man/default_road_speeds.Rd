@@ -31,6 +31,7 @@ speeds[c("primary", "secondary")] <- c(40, 30)
 \seealso{
 Other travel time functions: 
 \code{\link{friction}()},
+\code{\link{r5r_engine}()},
 \code{\link{traveltime}()},
 \code{\link{traveltime_plot}()},
 \code{\link{traveltime_stats}()}

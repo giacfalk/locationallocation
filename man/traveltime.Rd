@@ -13,7 +13,9 @@ traveltime(
   cache = FALSE,
   file = NULL,
   roads = NULL,
-  road_speeds = default_road_speeds()
+  road_speeds = default_road_speeds(),
+  surface = NULL,
+  engine = NULL
 )
 }
 \arguments{
@@ -41,7 +43,8 @@ is no longer downscaled with a statistical model (see \emph{Details}).}
 
 \item{res_output}{(optional) A positive
 \link[checkmate:checkIntegerish]{integerish} number indicating the spatial
-resolution of the friction raster (and of the analysis), in meters. See
+resolution of the friction raster (and of the analysis), in meters, or
+\code{NULL} to use the native resolution of the friction surface. See
 \emph{Details} (default: \code{100}).}
 
 \item{cache}{(optional) A \code{\link[base:logical]{logical}} flag indicating
@@ -52,10 +55,9 @@ Malaria Atlas Project service is unavailable. See \emph{Details} of
 \code{\link[=friction]{friction()}} (default: \code{FALSE}).}
 
 \item{file}{(optional) A \code{\link[base:character]{character}} string indicating
-the path to a local Malaria Atlas Project friction surface raster file,
-used instead of downloading it: the walking-only surface, except with
-\code{mode = "fastest"} and \code{res_output >= 1000}, where it is the travel speed
-surface (default: \code{NULL}).}
+the path to a local friction surface raster file. Superseded by
+\code{surface}, which also accepts raster objects; supply only one of them
+(default: \code{NULL}).}
 
 \item{roads}{(optional) A \code{\link[sf:st_as_sf]{sf}} object with the road
 network (\code{LINESTRING} or \code{MULTILINESTRING} geometries), used when
@@ -69,6 +71,23 @@ OpenStreetMap (default: \code{NULL}).}
 with the speed (km/h) of each OpenStreetMap road class (\code{highway} tag).
 Road classes not in \code{road_speeds} are ignored (default:
 \code{\link[=default_road_speeds]{default_road_speeds()}}).}
+
+\item{surface}{(optional) A friction surface (minutes per meter) used
+instead of downloading the Malaria Atlas Project surfaces: the path to a
+raster file, or a \code{\link[terra:rast]{SpatRaster}} or
+\code{\link[raster:raster]{RasterLayer}} object (e.g., the output of
+\code{traveltime::get_friction_surface()}). It is used as the walking-only
+surface, except when it is used at its native resolution (\code{res_output}
+is \code{NULL} or \verb{>= 1000}), where it is used as is whatever the \code{mode}. See
+the \emph{Friction surfaces supplied by the user} section of
+\code{\link[=friction]{friction()}} (default: \code{NULL}).}
+
+\item{engine}{(optional) A routing engine defined with
+\code{\link[=r5r_engine]{r5r_engine()}}, used to compute travel times on the
+street network instead of on a friction surface. \code{res_output} then sets
+the resolution of the travel time map, and the friction arguments
+(\code{mode}, \code{cache}, \code{file}, \code{roads}, \code{road_speeds} and \code{surface}) are
+ignored (default: \code{NULL}).}
 }
 \value{
 An \link[base:invisible]{invisible} \code{\link[base:list]{list}} of class
@@ -77,7 +96,8 @@ An \link[base:invisible]{invisible} \code{\link[base:list]{list}} of class
 \item \code{travel_time}: A \code{\link[raster:raster]{RasterLayer}} object with the travel
 time (in minutes) to the nearest facility.
 \item \code{friction}: A \code{\link[base:list]{list}} with the outputs of the
-\code{\link[=friction]{friction()}} function.
+\code{\link[=friction]{friction()}} function (\code{NULL} with a routing \code{engine}).
+\item \code{engine}: The routing \code{engine}, if used.
 }
 }
 \description{
@@ -86,7 +106,8 @@ nearest facility, based on the input facilities, area of interest, and
 travel mode.
 
 See the \code{\link[=friction]{friction()}} function for details on how the friction
-layer is generated.
+layer is generated, and \code{\link[=r5r_engine]{r5r_engine()}} to compute travel
+times on the street network with the \code{r5r} package instead.
 }
 \details{
 All facilities within the extent of the friction surface (i.e., the
@@ -95,6 +116,18 @@ just outside the boundary of \code{bb_area}, since they can still serve demand
 within it. The resulting travel time map is masked to \code{bb_area}. Cells that
 cannot be reached from any facility (e.g., cells with no friction data, such
 as open water) have an infinite travel time.
+
+Travel times are computed with the accumulated cost algorithm of
+\code{\link[gdistance:accCost]{gdistance::accCost()}} (16 neighbors), from the
+center of the cells of the facilities to the center of the other cells.
+The \href{https://cran.r-project.org/package=traveltime}{\code{traveltime}} package
+(Ryan et al., 2025) offers a similar computation, with
+\code{\link[terra:costDist]{terra::costDist()}} (8 neighbors); its friction
+surfaces can be used here via \code{surface}. Travel times from
+\code{terra::costDist()} are measured from the edge of the cells of the
+facilities rather than from their center, so they are shorter by about half
+the time needed to cross a cell (e.g., 6 minutes when walking at 5 km/h on
+a 1 km grid).
 }
 \examples{
 # Offline example with a bundled copy of the walking surface for Naples
@@ -108,7 +141,7 @@ traveltime_data <-
   traveltime(
     bb_area = naples_shape,
     res_output = 1000,
-    file = friction_file
+    surface = friction_file
   )
 
 traveltime_data
@@ -120,10 +153,17 @@ traveltime_data <-
   traveltime(bb_area = naples_shape, mode = "walk", res_output = 100)
 }
 }
+\references{
+Ryan, G. E., Tierney, N., Golding, N., & Weiss, D. J. (2025). traveltime:
+An R package to calculate travel time across a landscape from user-specified
+locations. \emph{Gates Open Research}, \emph{9}, 50.
+\doi{10.12688/gatesopenres.16356.1}
+}
 \seealso{
 Other travel time functions: 
 \code{\link{default_road_speeds}()},
 \code{\link{friction}()},
+\code{\link{r5r_engine}()},
 \code{\link{traveltime_plot}()},
 \code{\link{traveltime_stats}()}
 }
