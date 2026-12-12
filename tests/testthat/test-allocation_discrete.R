@@ -134,3 +134,31 @@ test_that("allocation_discrete() discards candidates outside the area", {
     "discarded"
   )
 })
+
+test_that("allocation_discrete() without candidates points to allocation()", {
+  expect_error(
+    allocation_discrete(
+      problem$demand,
+      problem$bb_area,
+      traveltime = problem$traveltime
+    ),
+    "allocation()",
+    fixed = TRUE
+  )
+  expect_error(run_discrete(candidate = NULL), "allocation()", fixed = TRUE)
+})
+
+test_that("allocation_discrete() reuses the output of friction()", {
+  reference <- run_discrete(facilities = NULL, n_fac = 2)
+  reused <- run_discrete(
+    facilities = NULL,
+    traveltime = problem$traveltime$friction,
+    n_fac = 2
+  )
+
+  expect_equal(reused$coverage, reference$coverage)
+  expect_equal(
+    sf::st_coordinates(reused$facilities),
+    sf::st_coordinates(reference$facilities)
+  )
+})

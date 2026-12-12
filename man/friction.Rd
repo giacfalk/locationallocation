@@ -78,8 +78,8 @@ the \emph{Friction surfaces supplied by the user} section of
 \code{\link[=friction]{friction()}} (default: \code{NULL}).}
 }
 \value{
-An \link[base:invisible]{invisible} \code{\link[base:list]{list}} with the
-following elements:
+An \link[base:invisible]{invisible} \code{\link[base:list]{list}} of class
+\code{friction} with the following elements:
 \itemize{
 \item \code{friction_layer}: A \code{\link[raster:raster]{RasterLayer}} object with the
 friction surface layer (minutes per meter).
@@ -88,6 +88,10 @@ the transition matrix for cost-distance calculations.
 \item \code{geocorrection_matrix}: A \code{\link[gdistance:transition]{TransitionLayer}}
 with the geocorrection matrix for accurate distance calculations.
 }
+
+It can be passed to \code{\link[=allocation]{allocation()}} and
+\code{\link[=allocation_discrete]{allocation_discrete()}} via \code{traveltime}, to
+reuse the surface when allocating facilities from scratch.
 }
 \description{
 \code{friction()} retrieves a

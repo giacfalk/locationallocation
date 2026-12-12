@@ -160,3 +160,114 @@ test_that("allocation() validates its inputs", {
   expect_error(run_allocation(objectiveshare = 2))
   expect_error(run_allocation(traveltime = list()))
 })
+
+test_that("allocation() uses approach = \"absweights\" by default", {
+  default <- run_allocation(weights = problem$weights)
+  abs <- run_allocation(weights = problem$weights, approach = "absweights")
+
+  expect_equal(default$coverage, abs$coverage)
+  expect_equal(
+    sf::st_coordinates(default$facilities),
+    sf::st_coordinates(abs$facilities)
+  )
+})
+
+cell_xy <- function(x) raster::xyFromCell(x, seq_len(raster::ncell(x)))
+
+test_that("approach = \"norm\" warns when a weight class gets no priority", {
+  # Two hazard classes: the western half of the area is in the lowest class,
+  # which the min-max normalization rescales to zero.
+  x <- cell_xy(problem$weights)
+  classes <- raster::setValues(problem$weights, ifelse(x[, 1] < 14.025, 1, 2))
+
+  expect_warning(
+    run_allocation(weights = classes, approach = "norm"),
+    "zero priority"
+  )
+  expect_no_warning(run_allocation(weights = classes, approach = "absweights"))
+
+  # Continuous weights: only the cells with the minimum get zero priority.
+  expect_no_warning(
+    run_allocation(weights = problem$weights, approach = "norm")
+  )
+})
+
+test_that("demand is used as is, without normalization", {
+  d <- raster::values(problem$demand)
+  twos <- raster::setValues(problem$weights, 2)
+
+  expect_equal(weighted_demand(d, problem$demand, twos, "absweights"), 2 * d)
+  expect_equal(weighted_demand(d, problem$demand, twos, "norm"), d)
+  expect_equal(
+    weighted_demand(d, problem$demand, twos, "absweights", exp_demand = 2),
+    2 * d^2
+  )
+})
+
+test_that("allocation() warns when demand looks like an index", {
+  d <- raster::values(problem$demand)
+  index <- raster::setValues(
+    problem$demand,
+    1 + 4 * (d - min(d)) / (max(d) - min(d))
+  )
+
+  expect_warning(
+    run_allocation(demand = index, objectiveshare = 0.5),
+    "looks like an index"
+  )
+
+  expect_true(check_demand_amount(c(1, 2.5, 5)) |> suppressWarnings())
+  expect_false(check_demand_amount(c(0, 10, 500)))
+  expect_false(check_demand_amount(c(3, 3, 3)))
+  expect_false(check_demand_amount(c(NA, 1, 100)))
+})
+
+test_that("allocation() warns about missing weights", {
+  x <- cell_xy(problem$weights)
+  hole <- x[, 1] > 14.005 & x[, 1] < 14.02 & x[, 2] > 40.80 & x[, 2] < 40.815
+  holed <- problem$weights
+  holed[hole] <- NA
+
+  expect_warning(run_allocation(weights = holed), "missing")
+})
+
+test_that("allocation() reuses the output of friction()", {
+  friction_data <- problem$traveltime$friction
+
+  expect_s3_class(friction_data, "friction")
+
+  reference <- run_allocation(facilities = NULL)
+  reused <- run_allocation(facilities = NULL, traveltime = friction_data)
+
+  expect_equal(reused$coverage, reference$coverage)
+  expect_equal(
+    sf::st_coordinates(reused$facilities),
+    sf::st_coordinates(reference$facilities)
+  )
+
+  # Lists saved before the outputs of friction() had a class also work.
+  unclassed <- run_allocation(
+    facilities = NULL,
+    traveltime = unclass(friction_data)
+  )
+
+  expect_equal(unclassed$coverage, reference$coverage)
+})
+
+test_that("allocation() allocates from scratch without a facilities argument", {
+  out <-
+    allocation(
+      problem$demand,
+      problem$bb_area,
+      traveltime = problem$traveltime,
+      objectiveminutes = 5,
+      objectiveshare = 0.8
+    ) |>
+    suppressMessages()
+
+  expect_gte(out$coverage, 0.8)
+  expect_equal(
+    out$coverage,
+    run_allocation(facilities = NULL)$coverage
+  )
+})

@@ -140,14 +140,18 @@
 #'   [`default_road_speeds()`][default_road_speeds()]).
 #' @template params-surface
 #'
-#' @return An [invisible][base::invisible] [`list`][base::list] with the
-#'   following elements:
+#' @return An [invisible][base::invisible] [`list`][base::list] of class
+#'   `friction` with the following elements:
 #'   - `friction_layer`: A [`RasterLayer`][raster::raster()] object with the
 #'   friction surface layer (minutes per meter).
 #'   - `transition_matrix`: A [`TransitionLayer`][gdistance::transition()] with
 #'   the transition matrix for cost-distance calculations.
 #'   - `geocorrection_matrix`: A [`TransitionLayer`][gdistance::transition()]
 #'   with the geocorrection matrix for accurate distance calculations.
+#'
+#'   It can be passed to [`allocation()`][allocation()] and
+#'   [`allocation_discrete()`][allocation_discrete()] via `traveltime`, to
+#'   reuse the surface when allocating facilities from scratch.
 #'
 #' @family travel time functions
 #' @keywords spatial
@@ -335,7 +339,19 @@ friction <- function(
     transition_matrix = transition_matrix,
     geocorrection_matrix = geocorrection_matrix
   ) |>
+    `class<-`(c("friction", "list")) |>
     invisible()
+}
+
+# Whether `x` is an output of `friction()` (or a list with the same elements,
+# e.g., saved before the outputs had a class).
+is_friction <- function(x) {
+  inherits(x, "friction") ||
+    (
+      is.list(x) &&
+        !inherits(x, "traveltime") &&
+        all(c("friction_layer", "geocorrection_matrix") %in% names(x))
+    )
 }
 
 #' Default speeds of OpenStreetMap road classes

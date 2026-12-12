@@ -72,3 +72,20 @@ test_that("traveltime() handles projected inputs and missing facilities", {
 test_that("print.traveltime() works", {
   expect_no_error(utils::capture.output(print(problem$traveltime)))
 })
+
+test_that("traveltime() without facilities points to friction()", {
+  expect_error(
+    traveltime(NULL, problem$bb_area, res_output = 1000, file = problem$file),
+    "friction()",
+    fixed = TRUE
+  )
+  expect_error(
+    traveltime(
+      bb_area = problem$bb_area,
+      res_output = 1000,
+      file = problem$file
+    ),
+    "friction()",
+    fixed = TRUE
+  )
+})
