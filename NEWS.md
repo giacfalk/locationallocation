@@ -1,3 +1,8 @@
+# locationallocation 0.2.2
+
+- The examples that download data (`friction()` and `traveltime()`) are wrapped in `\donttest{}` instead of `\dontrun{}`, and no longer write to the user's cache directory.
+- The package description no longer starts with "Tools to".
+
 # locationallocation 0.2.1
 
 - `allocation()`, `allocation_discrete()` and `mask_raster_to_polygon()` are faster. Polygon masks are computed by rasterizing the polygon, and demand weights are computed on the cell values instead of on rasters. Results are unchanged.

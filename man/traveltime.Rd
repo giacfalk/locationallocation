@@ -113,7 +113,7 @@ traveltime_data <-
 
 traveltime_data
 
-\dontrun{
+\donttest{
 # Download the friction surface (requires an internet connection)
 traveltime_data <-
   naples_fountains |>
