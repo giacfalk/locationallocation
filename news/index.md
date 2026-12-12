@@ -1,5 +1,15 @@
 # Changelog
 
+## locationallocation 0.2.2
+
+- The examples that download data
+  ([`friction()`](https://giacfalk.github.io/locationallocation/reference/friction.md)
+  and
+  [`traveltime()`](https://giacfalk.github.io/locationallocation/reference/traveltime.md))
+  are wrapped in `\donttest{}` instead of `\dontrun{}`, and no longer
+  write to the user’s cache directory.
+- The package description no longer starts with “Tools to”.
+
 ## locationallocation 0.2.1
 
 - [`allocation()`](https://giacfalk.github.io/locationallocation/reference/allocation.md),

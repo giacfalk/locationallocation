@@ -238,10 +238,10 @@ friction_data <-
   naples_shape |>
   friction(res_output = 1000, file = friction_file)
 #> ℹ Using user-provided friction data file
-#> ✔ Using user-provided friction data file [492ms]
+#> ✔ Using user-provided friction data file [648ms]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [62ms]
+#> ✔ Computing transition matrix and geocorrection [46ms]
 #> 
 
 friction_data$friction_layer
@@ -255,10 +255,55 @@ friction_data$friction_layer
 #> values     : 0.012, 0.06307979  (min, max)
 #> 
 
-if (FALSE) { # \dontrun{
-# Download the surfaces (requires an internet connection)
-naples_shape |> friction()
+# \donttest{
+# Download the walking surface (requires an internet connection)
+walk_data <- naples_shape |> friction(mode = "walk", res_output = 1000)
+#> ℹ Downloading friction data from the Malaria Atlas Project
+#> ✔ Downloading friction data from the Malaria Atlas Project [16s]
+#> 
+#> ℹ Computing transition matrix and geocorrection
+#> ✔ Computing transition matrix and geocorrection [29ms]
+#> 
 
-naples_shape |> friction(mode = "fastest", cache = TRUE)
-} # }
+walk_data$friction_layer
+#> class      : RasterLayer 
+#> dimensions : 15, 26, 390  (nrow, ncol, ncell)
+#> resolution : 0.008333333, 0.008333333  (x, y)
+#> extent     : 14.13333, 14.35, 40.79167, 40.91667  (xmin, xmax, ymin, ymax)
+#> crs        : +proj=longlat +datum=WGS84 +no_defs 
+#> source     : memory
+#> names      : friction 
+#> values     : 0.012, 0.06307979  (min, max)
+#> 
+
+# Fastest mode of transport on a 100 m grid, refined with the OpenStreetMap
+# road network (if the road network cannot be downloaded, a warning is
+# given and the Malaria Atlas Project travel speed surface is used instead)
+fastest_data <- naples_shape |> friction(mode = "fastest", res_output = 100)
+#> ℹ Downloading road network data from OpenStreetMap
+#> ✔ Downloading road network data from OpenStreetMap [31.2s]
+#> 
+#> ℹ Resampling the friction surface to 100 meters
+#> ℹ Downloading friction data from the Malaria Atlas Project
+#> ✔ Downloading friction data from the Malaria Atlas Project [728ms]
+#> 
+#> ℹ Resampling the friction surface to 100 meters
+
+#> ✔ Resampling the friction surface to 100 meters [3.6s]
+#> 
+#> ℹ Computing transition matrix and geocorrection
+#> ✔ Computing transition matrix and geocorrection [818ms]
+#> 
+
+fastest_data$friction_layer
+#> class      : RasterLayer 
+#> dimensions : 138, 182, 25116  (nrow, ncol, ncell)
+#> resolution : 0.001190476, 0.0009057971  (x, y)
+#> extent     : 14.13333, 14.35, 40.79167, 40.91667  (xmin, xmax, ymin, ymax)
+#> crs        : +proj=longlat +datum=WGS84 +no_defs 
+#> source     : memory
+#> names      : friction 
+#> values     : 0.0006666667, 0.06307979  (min, max)
+#> 
+# }
 ```

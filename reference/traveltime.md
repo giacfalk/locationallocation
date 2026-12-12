@@ -150,13 +150,13 @@ traveltime_data <-
     file = friction_file
   )
 #> ℹ Using user-provided friction data file
-#> ✔ Using user-provided friction data file [493ms]
+#> ✔ Using user-provided friction data file [1.1s]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [63ms]
+#> ✔ Computing transition matrix and geocorrection [43ms]
 #> 
 #> ℹ Computing travel time map
-#> ✔ Computing travel time map [23ms]
+#> ✔ Computing travel time map [17ms]
 #> 
 
 traveltime_data
@@ -165,10 +165,24 @@ traveltime_data
 #> • Unreachable cells: 0 of 231
 #> • Resolution: 0.00833 and 0.00833 degrees (15 x 26 cells)
 
-if (FALSE) { # \dontrun{
+# \donttest{
 # Download the friction surface (requires an internet connection)
 traveltime_data <-
   naples_fountains |>
   traveltime(bb_area = naples_shape, mode = "walk", res_output = 100)
-} # }
+#> ℹ Resampling the friction surface to 100 meters
+#> ℹ Downloading friction data from the Malaria Atlas Project
+#> ✔ Downloading friction data from the Malaria Atlas Project [630ms]
+#> 
+#> ℹ Resampling the friction surface to 100 meters
+
+#> ✔ Resampling the friction surface to 100 meters [2.8s]
+#> 
+#> ℹ Computing transition matrix and geocorrection
+#> ✔ Computing transition matrix and geocorrection [807ms]
+#> 
+#> ℹ Computing travel time map
+#> ✔ Computing travel time map [129ms]
+#> 
+# }
 ```

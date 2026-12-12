@@ -103,13 +103,13 @@ traveltime_data <-
     file = friction_file
   )
 #> ℹ Using user-provided friction data file
-#> ✔ Using user-provided friction data file [487ms]
+#> ✔ Using user-provided friction data file [1.1s]
 #> 
 #> ℹ Computing transition matrix and geocorrection
-#> ✔ Computing transition matrix and geocorrection [63ms]
+#> ✔ Computing transition matrix and geocorrection [46ms]
 #> 
 #> ℹ Computing travel time map
-#> ✔ Computing travel time map [23ms]
+#> ✔ Computing travel time map [18ms]
 #> 
 
 traveltime_data |>
